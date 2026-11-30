@@ -67,6 +67,14 @@
       } else {
         actionBtns.innerHTML = '';
       }
+    } else if (state.currentApp === 'inventory') {
+      if (state.viewType === 'form') {
+        actionBtns.innerHTML = `
+          <button type="button" class="btn btn-secondary" id="btnCpBackToList">Volver a Existencias</button>
+        `;
+      } else {
+        actionBtns.innerHTML = '';
+      }
     } else if (state.viewType === 'form') {
       actionBtns.innerHTML = `
         <button type="button" class="btn btn-secondary" id="btnCpBackToList">Volver</button>
@@ -81,15 +89,6 @@
       actionBtns.innerHTML = `
         <button type="button" class="btn btn-primary" id="btnGoToInvoicesForPay">Registrar Pago en Factura</button>
       `;
-    } else if (state.currentApp === 'inventory') {
-      if (state.viewType === 'form') {
-        actionBtns.innerHTML = `
-          <button type="button" class="btn btn-secondary" id="btnCpBackToList">Volver a Existencias</button>
-        `;
-      } else {
-        // En inventario, los botones de acción rápida se mantienen en la tarjeta del banner para evitar duplicados
-        actionBtns.innerHTML = '';
-      }
     } else {
       actionBtns.innerHTML = `<button type="button" class="btn btn-primary" id="btnCpNewRecord"${productAttr}>${newRecordLabel}</button>`;
     }
@@ -137,8 +136,8 @@
       facets.innerHTML = '';
     }
 
-    // Hide search bar on form view
-    searchContainer.style.visibility = state.viewType === 'form' ? 'hidden' : 'visible';
+    // Hide search bar on form view without leaving an empty dark box on mobile
+    searchContainer.style.display = state.viewType === 'form' ? 'none' : '';
 
     // Quick status pills per module (removed redundant pills for sales & expenses; navigation is handled in navbar)
     filterPills.innerHTML = '';

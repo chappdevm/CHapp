@@ -104,10 +104,10 @@
         </div>
       </div>
 
-      <div class="o_dashboard_banner" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 1.2rem;">
+      <div class="o_dashboard_banner" style="margin-bottom: 1.2rem;">
         <div class="o_stat_card">
           <span class="o_stat_label">Unidades en Almacén</span>
-          <span class="o_stat_value" style="color: var(--o-primary, #074073);">${totalUnits.toLocaleString('es-CO')}</span>
+          <span class="o_stat_value" style="color: var(--o-action);">${totalUnits.toLocaleString('es-CO')}</span>
           <span class="o_stat_sub">${inStockCount} de ${allProducts.length} referencias con stock</span>
         </div>
         <div class="o_stat_card">
@@ -433,10 +433,10 @@
             </div>
 
             <!-- KPI Cards of this product -->
-            <div class="o_dashboard_banner" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 1.5rem;">
+            <div class="o_dashboard_banner o_inventory_detail_kpis" style="margin-bottom: 1.5rem;">
               <div class="o_stat_card">
                 <span class="o_stat_label">Stock Actual en Almacén</span>
-                <span class="o_stat_value" style="color: var(--o-primary);">${q.toLocaleString('es-CO')} ${esc(product.uom || 'Und')}</span>
+                <span class="o_stat_value" style="color: var(--o-action);">${q.toLocaleString('es-CO')} ${esc(product.uom || 'Und')}</span>
                 <span class="o_stat_sub">Existencias calculadas automáticamente</span>
               </div>
               <div class="o_stat_card">
@@ -462,7 +462,7 @@
               </p>
 
               <div tabindex="0" role="region" aria-label="Historial de entradas del producto" class="table-wrapper">
-                <table class="o_list_table">
+                <table class="o_list_table" style="--label-2: 'Comprobante'; --label-3: 'Cantidad Entrada'; --label-4: 'Valor Unitario'; --label-5: 'Valoración Total'; --label-6: 'Proveedor'; --label-7: 'Responsable';">
                   <thead>
                     <tr>
                       <th>Fecha</th>
@@ -483,7 +483,7 @@
                          </tr>`
                       : moves.map((m) => `
                           <tr data-inv-move-id="${m.id}" data-expense-id="${m.origin_id || ''}">
-                            <td>${esc(m.date || '')}</td>
+                            <th>${esc(m.date || '')}</th>
                             <td>
                               <span class="o_stock_movement_tag btn-link-expense" data-exp-id="${m.origin_id}" style="cursor: pointer;">
                                 ${esc(m.origin_ref || `EXP #${m.origin_id}`)}

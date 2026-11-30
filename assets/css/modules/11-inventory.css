@@ -137,7 +137,26 @@
   color: #ffffff;
 }
 
+.o_inventory_detail_kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 @media (max-width: 600px) {
+  .o_inventory_detail_kpis {
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+  }
+
+  .o_inventory_detail_kpis .o_stat_card {
+    min-height: auto;
+    padding: 0.9rem 1rem;
+  }
+
+  .o_inventory_detail_kpis .o_stat_value {
+    font-size: 1.35rem;
+    white-space: normal;
+  }
+
   .o_inventory_quick_card {
     flex-direction: column;
     align-items: stretch;
