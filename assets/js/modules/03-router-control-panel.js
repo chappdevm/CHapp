@@ -360,7 +360,8 @@
       { id: 'new_expense_entry', label: 'Registrar Entrada por Gasto' }
     ],
     inventory_move: [
-      { id: 'open_linked_expense', label: 'Abrir Gasto Asociado' }
+      { id: 'open_linked_expense', label: 'Abrir Gasto Asociado' },
+      { id: 'delete_linked_expense', label: 'Eliminar Gasto Asociado', danger: true }
     ],
     installment_plan: [
       { id: 'invoice_selected_cuotas', label: 'Facturar Cuota(s) Seleccionada(s)' }
@@ -477,6 +478,17 @@
     }
 
     if (entity.type === 'inventory_move') {
+      if (actionId === 'delete_linked_expense') {
+        const expIds = [...new Set(selectedRows.map((tr) => Number(tr.getAttribute('data-expense-id') || 0)).filter((id) => id > 0))];
+        if (!expIds.length) {
+          return showToast('Los movimientos seleccionados no tienen un gasto directo vinculado para eliminar.', true);
+        }
+        const confirmed = typeof window !== 'undefined' && typeof window.confirm === 'function'
+          ? window.confirm(`¿Seguro que deseas eliminar ${expIds.length} gasto(s) asociado(s)? También se revertirán sus entradas en Inventario.`)
+          : true;
+        if (!confirmed) return;
+        return runBatchSelectionAction(expIds, (id) => apiCall(`/api/expenses/${id}`, 'DELETE'), 'Eliminar Gasto');
+      }
       const expId = Number(selectedRows[0].getAttribute('data-expense-id') || 0);
       if (expId > 0) openApp('expenses', { viewType: 'form', recordId: expId });
       else showToast('Este movimiento no tiene un gasto directo vinculado.', true);
