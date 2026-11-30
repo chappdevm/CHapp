@@ -358,12 +358,12 @@
 
             <!-- Tabla estructurada de Insumos / Materiales -->
             <div style="margin-top: 1.25rem; border-top: 1px solid var(--o-border); padding-top: 1rem;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem;">
-                <div>
+              <div class="o_expense_items_header">
+                <div style="min-width: 0;">
                   <h4 style="margin: 0; font-size: 0.98rem; font-weight: 700; color: var(--o-text);">Insumos / Materiales de la Factura de Gasto</h4>
-                  <span style="font-size: 0.8rem; color: var(--o-muted);">Cada insumo se guarda por separado y entra automáticamente al Inventario</span>
+                  <span style="font-size: 0.8rem; color: var(--o-text-muted); display: block; margin-top: 0.15rem;">Cada insumo se guarda por separado y entra automáticamente al Inventario</span>
                 </div>
-                <button type="button" class="btn btn-sm btn-secondary" id="btnAddExpenseItem" style="display: inline-flex; align-items: center; gap: 4px;">
+                <button type="button" class="btn btn-sm btn-secondary" id="btnAddExpenseItem" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0;">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                   Agregar Insumo / Material
                 </button>
@@ -390,7 +390,7 @@
                     .join('')}
                 </datalist>
               </div>
-              <div id="expenseItemsSummary" style="display: flex; gap: 1.25rem; justify-content: flex-end; flex-wrap: wrap; font-size: 0.9rem; margin-bottom: 0.75rem;"></div>
+              <div id="expenseItemsSummary" style="display: flex; gap: 1rem; justify-content: space-between; align-items: center; flex-wrap: wrap; font-size: 0.92rem; padding: 0.65rem 0.9rem; background: var(--o-bg-subtle); border: 1px solid var(--o-border-color); border-radius: 6px; margin-bottom: 0.85rem;"></div>
             </div>
 
             <div class="o_field_row" style="margin-top: 0.5rem;">
@@ -477,7 +477,7 @@
       const box = document.getElementById('expenseItemsSummary');
       if (!box) return;
       const tot = literalTotals ? literalTotals.total : round2c(expenseItems.reduce((a, it) => a + Number(it.total || 0), 0));
-      box.innerHTML = `<span>Total: <strong style="color: #2563eb; font-size: 1.05rem;">${formatMoney(tot)}</strong></span>`;
+      box.innerHTML = `<span style="color: var(--o-text-muted); font-weight: 600;">Total Insumos (${expenseItems.length}):</span><strong style="color: var(--o-action); font-size: 1.05rem;">${formatMoney(tot)}</strong>`;
     };
 
     const renderExpenseItems = () => {
@@ -485,7 +485,7 @@
       if (!tbody) return;
       tbody.innerHTML = expenseItems.map((it, idx) => `
         <tr data-item-idx="${idx}">
-          <td><input type="text" class="o_input exp-item-desc" list="expenseInsumosDatalist" data-idx="${idx}" value="${esc(it.description || '')}" placeholder="Ej. Tubo PVC, Perfil Aluminio, Tornillos..." /></td>
+          <th><input type="text" class="o_input exp-item-desc" list="expenseInsumosDatalist" data-idx="${idx}" value="${esc(it.description || '')}" placeholder="Ej. Tubo PVC, Perfil Aluminio, Tornillos..." style="width: 100%; text-align: start;" /></th>
           <td><input type="number" class="o_input exp-item-field" data-field="quantity" data-idx="${idx}" min="0" step="any" value="${Number(it.quantity || 1)}" /></td>
           <td><input type="text" inputmode="numeric" data-money-input="1" class="o_input exp-item-field" data-field="price_unit" data-idx="${idx}" value="${formatMoneyInput(Number(it.price_unit || 0))}" /></td>
           <td><input type="number" class="o_input exp-item-field" data-field="tax_rate" data-idx="${idx}" min="0" step="any" value="${Number(it.tax_rate || 0)}" /></td>
