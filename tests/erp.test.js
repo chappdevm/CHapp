@@ -2476,7 +2476,7 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     let siliconas = invRes.json.products.filter((p) => p.name.toLowerCase().includes('silicona estructural negra'));
     assert.equal(siliconas.length, 1, 'Must create exactly 1 insumo record for Silicona Estructural Negra');
     assert.equal(siliconas[0].qty_available, 5, 'Initial stock must be 5 units');
-    assert.equal(siliconas[0].standard_price, 20000, 'Valor Unitario (standard_price) must be 20000');
+    assert.equal(siliconas[0].standard_price, 23800, 'Valor Unitario (standard_price) must equal weighted average (119000 / 5 = 23800)');
     assert.equal(siliconas[0].stock_value, 119000, 'Valoración Total (stock_value) must take line total with IVA applied (119000)');
 
     // 3. Register second expense with same insumo (plural/case variation: "Siliconas Estructurales Negras")
@@ -2509,7 +2509,7 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     siliconas = invRes.json.products.filter((p) => p.name.toLowerCase().includes('silicona'));
     assert.equal(siliconas.length, 1, 'Must NOT duplicate existing insumo even with singular/plural variation');
     assert.equal(siliconas[0].qty_available, 8, 'Units must be summed (5 + 3 = 8)');
-    assert.equal(siliconas[0].standard_price, 22000, 'Valor Unitario must reflect the unit value (22000)');
+    assert.equal(siliconas[0].standard_price, 24692.5, 'Valor Unitario must equal weighted average (197540 / 8 = 24692.5)');
     assert.equal(siliconas[0].stock_value, 197540, 'Valoración Total must equal sum of expense line totals with IVA (119000 + 78540 = 197540)');
 
     // 4. Verify UI contracts in 15-inventory.js, 14-settings-chatter.js, and 05-expenses.js
