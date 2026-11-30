@@ -320,7 +320,7 @@
               </div>
               <div class="o_field_row">
                 <label for="fExpTotal">Monto Total del Gasto ($ COP) *</label>
-                <input type="number" id="fExpTotal" class="o_input" min="1" step="any" value="${Number(existing.total_amount || existing.price_unit || 0)}" required style="font-size: 1.1rem; font-weight: 700; color: #2563eb;" />
+                <input type="text" inputmode="numeric" data-money-input="1" id="fExpTotal" class="o_input" value="${formatMoneyInput(Number(existing.total_amount || existing.price_unit || 0))}" required style="font-size: 1.1rem; font-weight: 700; color: #2563eb;" />
               </div>
               <div class="o_field_row">
                 <label for="fExpJournal">Cuenta / Medio de Pago *</label>
@@ -487,9 +487,9 @@
         <tr data-item-idx="${idx}">
           <td><input type="text" class="o_input exp-item-desc" list="expenseInsumosDatalist" data-idx="${idx}" value="${esc(it.description || '')}" placeholder="Ej. Tubo PVC, Perfil Aluminio, Tornillos..." /></td>
           <td><input type="number" class="o_input exp-item-field" data-field="quantity" data-idx="${idx}" min="0" step="any" value="${Number(it.quantity || 1)}" /></td>
-          <td><input type="number" class="o_input exp-item-field" data-field="price_unit" data-idx="${idx}" min="0" step="any" value="${Number(it.price_unit || 0)}" /></td>
+          <td><input type="text" inputmode="numeric" data-money-input="1" class="o_input exp-item-field" data-field="price_unit" data-idx="${idx}" value="${formatMoneyInput(Number(it.price_unit || 0))}" /></td>
           <td><input type="number" class="o_input exp-item-field" data-field="tax_rate" data-idx="${idx}" min="0" step="any" value="${Number(it.tax_rate || 0)}" /></td>
-          <td><input type="number" class="o_input exp-item-field text-end" data-field="total" data-idx="${idx}" min="0" step="any" value="${Number(it.total || 0)}" style="font-weight: 600;" /></td>
+          <td><input type="text" inputmode="numeric" data-money-input="1" class="o_input exp-item-field text-end" data-field="total" data-idx="${idx}" value="${formatMoneyInput(Number(it.total || 0))}" style="font-weight: 600;" /></td>
           <td class="text-center">${expenseItems.length > 1 ? `<button type="button" class="btn btn-sm btn-danger btn-remove-exp-item" data-idx="${idx}" title="Quitar ítem">Quitar</button>` : ''}</td>
         </tr>`).join('');
 
@@ -507,8 +507,8 @@
           const item = expenseItems[i];
           const row = tbody.querySelector(`tr[data-item-idx="${i}"]`);
           if (!row || !item) return;
-          item[field] = Number(e.target.value || 0);
-          const setField = (f, v) => { item[f] = v; const el = row.querySelector(`[data-field="${f}"]`); if (el) el.value = v; };
+          item[field] = e.target.hasAttribute('data-money-input') ? parseMoneyInput(e.target.value) : Number(e.target.value || 0);
+          const setField = (f, v) => { item[f] = v; const el = row.querySelector(`[data-field="${f}"]`); if (el) el.value = el.hasAttribute('data-money-input') ? formatMoneyInput(Number(v || 0)) : v; };
           if (field === 'total') {
             const rate = Number(item.tax_rate || 0);
             const sub = rate > 0 ? round2c(item.total / (1 + rate / 100)) : item.total;
@@ -554,7 +554,7 @@
     const recalcExpenseTotal = () => {
       const sum = expenseItems.reduce((acc, it) => acc + Number(it.total || 0), 0);
       const totalInput = document.getElementById('fExpTotal');
-      if (totalInput) totalInput.value = Math.round(sum * 100) / 100;
+      if (totalInput) totalInput.value = formatMoneyInput(Math.round(sum * 100) / 100);
       renderExpenseSummary();
     };
     renderExpenseItems();
@@ -694,7 +694,7 @@
         }
         if (scannedData.reference) document.getElementById('fExpReceipt').value = scannedData.reference;
         if (scannedData.date) document.getElementById('fExpDate').value = scannedData.date;
-        if (scannedData.total_amount) document.getElementById('fExpTotal').value = scannedData.total_amount;
+        if (scannedData.total_amount) document.getElementById('fExpTotal').value = formatMoneyInput(Number(scannedData.total_amount));
         literalTotals = scannedData.total_amount ? { untaxed: Number(scannedData.subtotal_amount || 0) || (Number(scannedData.total_amount) - Number(scannedData.tax_amount || 0)), tax: Number(scannedData.tax_amount || 0), total: Number(scannedData.total_amount) } : null;
         if (scannedData.notes) document.getElementById('fExpNotes').value = scannedData.notes;
 
@@ -774,7 +774,7 @@
         withActionLock(saveBtn, async () => {
           const name = document.getElementById('fExpName').value.trim();
           if (!name) { showToast('La descripción del gasto es obligatoria.', true); return; }
-          const totalAmount = Number(document.getElementById('fExpTotal').value || 0);
+          const totalAmount = parseMoneyInput(document.getElementById('fExpTotal').value);
           if (!totalAmount || totalAmount <= 0) { showToast('El monto total del gasto debe ser mayor a 0.', true); return; }
 
           const partnerVal = document.getElementById('fExpPartner').value;

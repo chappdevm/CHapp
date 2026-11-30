@@ -118,6 +118,65 @@
     return `${sym} ${Math.round(num).toLocaleString('es-CO')}`;
   }
 
+  function parseMoneyInput(val) {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+    const raw = String(val ?? '').trim();
+    if (!raw) return 0;
+    const clean = raw.replace(/\./g, '').replace(',', '.').replace(/[^\d.-]/g, '');
+    const num = Number(clean);
+    return Number.isFinite(num) ? num : 0;
+  }
+
+  function formatMoneyInput(val) {
+    if (val === null || val === undefined || val === '') return '';
+    if (typeof val === 'number') {
+      if (!Number.isFinite(val)) return '0';
+      const rounded = Math.round(val * 100) / 100;
+      const parts = String(rounded).split('.');
+      const intFmt = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      return parts[1] ? `${intFmt},${parts[1]}` : intFmt;
+    }
+    const str = String(val).replace(/[^\d,]/g, '');
+    if (!str) return '';
+    const commaIdx = str.indexOf(',');
+    let intPart = commaIdx >= 0 ? str.slice(0, commaIdx) : str;
+    const decPart = commaIdx >= 0 ? str.slice(commaIdx + 1).replace(/,/g, '').slice(0, 2) : null;
+    intPart = intPart.replace(/^0+(?=\d)/, '');
+    if (!intPart && decPart !== null) intPart = '0';
+    const intFmt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return decPart !== null ? `${intFmt},${decPart}` : intFmt;
+  }
+
+  if (typeof document !== 'undefined' && !window.__chappMoneyFormatBound) {
+    window.__chappMoneyFormatBound = true;
+    document.addEventListener('input', (e) => {
+      const inp = e.target;
+      if (!inp || !inp.matches || !inp.matches('input[data-money-input="1"]')) return;
+      const oldVal = inp.value;
+      const selStart = inp.selectionStart ?? oldVal.length;
+      const digitsBefore = oldVal.slice(0, selStart).replace(/[^\d,]/g, '').length;
+      const formatted = formatMoneyInput(oldVal);
+      if (formatted !== oldVal) {
+        inp.value = formatted;
+        let pos = 0;
+        let seen = 0;
+        while (pos < formatted.length && seen < digitsBefore) {
+          if (/[\d,]/.test(formatted[pos])) seen++;
+          pos++;
+        }
+        try { inp.setSelectionRange(pos, pos); } catch (_) {}
+      }
+    }, true);
+
+    document.addEventListener('focusin', (e) => {
+      const inp = e.target;
+      if (!inp || !inp.matches || !inp.matches('input[data-money-input="1"]') || inp.readOnly) return;
+      if (inp.value === '0') {
+        try { inp.select(); } catch (_) {}
+      }
+    });
+  }
+
   function isInsumoItem(p) {
     if (!p) return false;
     if (p.is_insumo === true || p.type === 'insumo') return true;

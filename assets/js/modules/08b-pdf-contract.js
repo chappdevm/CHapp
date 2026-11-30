@@ -588,7 +588,7 @@
               </div>
               <div class="o_field_row">
                 <label for="fContractValCuota">Valor Cuota ($)</label>
-                <input type="number" id="fContractValCuota" class="o_input contract-input" data-contract-field="installment_amount" min="0" step="any" value="${esc(String(cd.installment_amount))}" ${disabledAttr} />
+                <input type="text" inputmode="numeric" data-money-input="1" id="fContractValCuota" class="o_input contract-input" data-contract-field="installment_amount" value="${esc(formatMoneyInput(Number(cd.installment_amount || 0)))}" ${disabledAttr} />
               </div>
             </div>
 
@@ -599,7 +599,7 @@
               </div>
               <div class="o_field_row">
                 <label for="fContractCuotaInicial">Cuota Inicial ($)</label>
-                <input type="number" id="fContractCuotaInicial" class="o_input contract-input" data-contract-field="down_payment" min="0" step="any" value="${esc(String(cd.down_payment))}" ${disabledAttr} />
+                <input type="text" inputmode="numeric" data-money-input="1" id="fContractCuotaInicial" class="o_input contract-input" data-contract-field="down_payment" value="${esc(formatMoneyInput(Number(cd.down_payment || 0)))}" ${disabledAttr} />
               </div>
             </div>
 

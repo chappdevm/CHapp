@@ -309,7 +309,7 @@
                             </th>
                             <td><input type="number" class="o_input line-measure" data-idx="${idx}" min="0" step="any" value="${measureVal}" ${!isEditable ? 'readonly' : ''} /></td>
                             <td><select class="o_select line-uom" data-idx="${idx}" ${!isEditable ? 'disabled' : ''} style="color: var(--o-action); font-weight: 700;"><option value="Metro Cuadrado" ${uomName === 'Metro Cuadrado' ? 'selected' : ''}>m² (Metro²)</option><option value="Metro Lineal" ${uomName === 'Metro Lineal' ? 'selected' : ''}>m (Metros)</option></select></td>
-                            <td><input type="number" class="o_input line-price" data-idx="${idx}" min="0" step="any" value="${Number(l.price_unit || 0)}" ${!isEditable ? 'readonly' : ''} /></td>
+                            <td><input type="text" inputmode="numeric" data-money-input="1" class="o_input line-price" data-idx="${idx}" value="${formatMoneyInput(Number(l.price_unit || 0))}" ${!isEditable ? 'readonly' : ''} /></td>
                             <td><input type="number" class="o_input line-qty" data-idx="${idx}" min="1" step="1" inputmode="numeric" value="${qtyInt}" ${!isEditable ? 'readonly' : ''} /></td>
                             <td style="text-align: center;"><input type="text" class="o_input line-qty-uom" data-idx="${idx}" value="und" readonly style="background: var(--o-bg-subtle); color: var(--o-action); border-color: var(--o-border-color); font-weight: 700; text-align: center; cursor: default;" /></td>
                             <td><input type="number" class="o_input line-disc" data-idx="${idx}" min="0" max="100" step="any" value="${Number(l.discount || 0)}" ${!isEditable ? 'readonly' : ''} /></td>
@@ -461,7 +461,7 @@
         if (qtyInp) line.quantity = Math.max(1, Math.floor(Number(qtyInp.value) || 1));
         line.qty_uom = 'und';
         const priceInp = tr.querySelector('.line-price');
-        if (priceInp) line.price_unit = Number(priceInp.value || 0);
+        if (priceInp) line.price_unit = parseMoneyInput(priceInp.value);
         const discInp = tr.querySelector('.line-disc');
         if (discInp) line.discount = Number(discInp.value || 0);
         const taxEl = tr.querySelector('.line-tax');
@@ -477,7 +477,7 @@
       container.querySelectorAll('.contract-input').forEach((inp) => {
         const fld = inp.getAttribute('data-contract-field');
         if (fld) {
-          state.formDraft.contract_data[fld] = inp.value;
+          state.formDraft.contract_data[fld] = inp.hasAttribute('data-money-input') ? String(parseMoneyInput(inp.value)) : inp.value;
         }
       });
       const checkedRadio = container.querySelector('.contract-radio:checked');

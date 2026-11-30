@@ -297,7 +297,7 @@
                           <th><input type="text" class="o_input move-line-name" data-idx="${idx}" value="${esc(l.name)}" ${!isEditable ? 'readonly' : ''} /></th>
                           <td><span class="o_badge o_badge_muted">${esc(l.account_code || (existing.move_type === 'in_invoice' ? '519530' : '413501'))}</span></td>
                           <td><input type="number" class="o_input move-line-qty" data-idx="${idx}" min="1" step="any" value="${Number(l.quantity || 1)}" ${!isEditable ? 'readonly' : ''} /></td>
-                          <td><input type="number" class="o_input move-line-price" data-idx="${idx}" min="0" step="any" value="${Number(l.price_unit || 0)}" ${!isEditable ? 'readonly' : ''} /></td>
+                          <td><input type="text" inputmode="numeric" data-money-input="1" class="o_input move-line-price" data-idx="${idx}" value="${formatMoneyInput(Number(l.price_unit || 0))}" ${!isEditable ? 'readonly' : ''} /></td>
                           <td><input type="number" class="o_input move-line-tax" data-idx="${idx}" min="0" step="any" value="${Number(l.tax_rate ?? 19)}" ${!isEditable ? 'readonly' : ''} /></td>
                           <td class="text-end"><strong>${formatMoney(sub)}</strong></td>
                           ${
@@ -440,7 +440,7 @@
         const tEl = tr.querySelector('.move-line-tax');
         if (nEl) line.name = nEl.value;
         if (qEl) line.quantity = Number(qEl.value || 1);
-        if (prEl) line.price_unit = Number(prEl.value || 0);
+        if (prEl) line.price_unit = parseMoneyInput(prEl.value);
         if (tEl) line.tax_rate = Number(tEl.value ?? 19);
       });
     };
@@ -656,8 +656,8 @@
     const residual = Number(move.amount_residual !== undefined ? move.amount_residual : move.amount_total);
     const amtInput = document.getElementById('payAmount');
     if (amtInput) {
-      amtInput.value = String(residual);
-      amtInput.max = String(residual);
+      amtInput.value = formatMoneyInput(residual);
+      amtInput.dataset.maxAmount = String(residual);
     }
     const dateInput = document.getElementById('payDate');
     if (dateInput) {

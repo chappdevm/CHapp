@@ -85,7 +85,7 @@
             showToast('Debe seleccionar un diario de pago.', true);
             return;
           }
-          const amount = Number(document.getElementById('payAmount').value);
+          const amount = parseMoneyInput(document.getElementById('payAmount').value);
           const date = document.getElementById('payDate').value;
           const ref = document.getElementById('payRef').value;
           const chkGenResidual = document.getElementById('chkGenerateResidualInvoice');

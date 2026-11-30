@@ -390,7 +390,7 @@
 
           <div id="boxPartialAmount" style="display: none; background: var(--o-view-bg); border: 1.5px solid var(--o-action); border-radius: 8px; padding: 0.85rem; margin-bottom: 1rem;">
             <label for="invPartialAmount" style="font-weight: 600; font-size: 0.84rem; display: block; margin-bottom: 0.35rem;">Valor del Abono (COP):</label>
-            <input type="number" id="invPartialAmount" class="o_input" min="1" max="${remaining}" step="any" value="${suggestedPartial}" style="font-size: 1.1rem; font-weight: 700;" />
+            <input type="text" inputmode="numeric" data-money-input="1" id="invPartialAmount" class="o_input" value="${formatMoneyInput(Number(suggestedPartial || 0))}" style="font-size: 1.1rem; font-weight: 700;" />
             <div id="lblResidualCalc" style="font-size: 0.8rem; color: var(--o-text-muted); margin-top: 0.5rem;"></div>
           </div>
         </div>
@@ -408,7 +408,7 @@
     const lblCalc = modal.querySelector('#lblResidualCalc');
 
     const updateCalc = () => {
-      const val = Number(inpPart.value || 0);
+      const val = parseMoneyInput(inpPart.value);
       const rest = Math.max(0, remaining - val);
       lblCalc.innerHTML = `Saldo restante que quedará en la orden: <strong style="color: ${rest === 0 ? 'var(--o-success, #059669)' : 'var(--o-warning, #d97706)'};">${formatMoney(rest)}</strong>`;
     };
@@ -435,7 +435,7 @@
     modal.querySelector('#btnConfirmInvChoice').addEventListener('click', () => {
       let amount = remaining;
       if (optPart.checked) {
-        amount = Number(inpPart.value || 0);
+        amount = parseMoneyInput(inpPart.value);
         if (amount <= 0 || amount > remaining) {
           showToast(`El valor del abono debe estar entre $ 1 y ${formatMoney(remaining)}.`, true);
           return;

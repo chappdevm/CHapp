@@ -213,7 +213,7 @@
                   </div>
                   <div class="o_field_row">
                     <label for="prodPrice" id="prodPriceLabel">${getProductPriceLabel(existing.uom, true)}</label>
-                    <input type="number" id="prodPrice" class="o_input" min="0" step="any" value="${existing.list_price ?? 0}" />
+                    <input type="text" inputmode="numeric" data-money-input="1" id="prodPrice" class="o_input" value="${formatMoneyInput(Number(existing.list_price ?? 0))}" />
                   </div>
                   <div class="o_field_row">
                     <label for="prodTax">Impuesto IVA (%)</label>
@@ -258,7 +258,7 @@
             showToast('Debe seleccionar una unidad de medida.', true);
             return;
           }
-          const list_price = Number(document.getElementById('prodPrice').value || 0);
+          const list_price = parseMoneyInput(document.getElementById('prodPrice').value);
           const taxVal = document.getElementById('prodTax').value;
           if (taxVal === '') {
             showToast('Debe seleccionar la tarifa de IVA.', true);

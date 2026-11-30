@@ -193,7 +193,7 @@
               </div>
               <div class="o_field_row">
                 <label for="newJournalBalance">Saldo Inicial ($)</label>
-                <input type="number" id="newJournalBalance" class="o_input" value="0" min="0" step="1000" />
+                <input type="text" inputmode="numeric" data-money-input="1" id="newJournalBalance" class="o_input" value="0" />
               </div>
             </div>
             <button type="button" class="btn btn-action" id="btnAddJournal">Guardar Cuenta Financiera</button>
@@ -356,7 +356,7 @@
           const code = (codeInput ? codeInput.value : '').trim().toUpperCase();
           const name = (nameInput ? nameInput.value : '').trim();
           const type = typeInput ? typeInput.value : 'bank';
-          const balance = Number((balanceInput ? balanceInput.value : 0) || 0);
+          const balance = parseMoneyInput(balanceInput ? balanceInput.value : 0);
 
           if (!code || !name) {
             showToast('El código y el nombre de la cuenta son obligatorios.', true);
