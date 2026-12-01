@@ -282,6 +282,27 @@
   border-color: var(--o-action);
 }
 
+@keyframes oFieldErrorShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+.o_input.o_input_error,
+.o_select.o_input_error,
+.o_textarea.o_input_error,
+.o_input_title.o_input_error {
+  border: 2px solid #ef4444 !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25) !important;
+  background-color: rgba(239, 68, 68, 0.08) !important;
+  animation: oFieldErrorShake 0.32s ease;
+}
+
+.o_field_row:has(.o_input_error) > label,
+.o_form_title_group:has(.o_input_error) > label {
+  color: #ef4444 !important;
+}
+
 /* Notebook Tabs inside Form Sheet */
 .o_notebook_headers {
   display: flex;

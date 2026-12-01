@@ -5,15 +5,16 @@
 'use strict';
 
   // ==================== MODULE 4: CONTABILIDAD (account.move) ====================
-  function paymentStateBadge(st, moveState) {
+  function paymentStateBadge(st, moveState, residual) {
     if (moveState === 'draft') return '<span class="o_badge o_badge_info">Borrador</span>';
     if (moveState === 'cancel') return '<span class="o_badge o_badge_muted">Cancelado</span>';
+    const effSt = (moveState === 'posted' && residual !== undefined && residual !== null && Number(residual) <= 0.001) ? 'paid' : st;
     const map = {
       paid: { cls: 'o_badge_success', text: 'Pagado' },
       partial: { cls: 'o_badge_warning', text: 'Pago Parcial' },
       not_paid: { cls: 'o_badge_danger', text: 'No Pagado' }
     };
-    const item = map[st] || { cls: 'o_badge_muted', text: st || '—' };
+    const item = map[effSt] || { cls: 'o_badge_muted', text: effSt || '—' };
     return `<span class="o_badge ${item.cls}">${esc(item.text)}</span>`;
   }
 
@@ -865,7 +866,7 @@
             </tr>
           </thead>
           <tbody>
-            ${moves.map((m) => `<tr data-move-id="${m.id}"><th>${esc(m.name)}</th><td>${esc(m.partner_name)}</td><td>${esc(m.invoice_date)}</td><td>${esc(m.invoice_date_due)}</td><td>${esc(m.journal_code)} · ${esc(m.origin || m.ref || '')}</td><td class="text-end"><strong>${formatMoney(m.amount_total)}</strong></td><td class="text-end">${formatMoney(m.amount_residual)}</td><td>${paymentStateBadge(m.payment_state, m.state)}</td><td><span class="o_badge ${m.state === 'posted' ? 'o_badge_success' : m.state === 'cancel' ? 'o_badge_danger' : 'o_badge_info'}">${m.state === 'posted' ? 'Publicado' : m.state === 'cancel' ? 'Cancelado' : 'Borrador'}</span></td></tr>`).join('')}
+            ${moves.map((m) => `<tr data-move-id="${m.id}"><th>${esc(m.name)}</th><td>${esc(m.partner_name)}</td><td>${esc(m.invoice_date)}</td><td>${esc(m.invoice_date_due)}</td><td>${esc(m.journal_code)} · ${esc(m.origin || m.ref || '')}</td><td class="text-end"><strong>${formatMoney(m.amount_total)}</strong></td><td class="text-end">${formatMoney(m.amount_residual)}</td><td>${paymentStateBadge(m.payment_state, m.state, m.amount_residual)}</td><td><span class="o_badge ${m.state === 'posted' ? 'o_badge_success' : m.state === 'cancel' ? 'o_badge_danger' : 'o_badge_info'}">${m.state === 'posted' ? 'Publicado' : m.state === 'cancel' ? 'Cancelado' : 'Borrador'}</span></td></tr>`).join('')}
           </tbody>
           <tfoot>
             <tr>

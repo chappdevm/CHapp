@@ -454,6 +454,7 @@ function serializeExpense(e) {
     if (e.journal_code) metaObj.journal_code = String(e.journal_code).trim();
     if (e.bill_id) metaObj.bill_id = Number(e.bill_id);
     if (e.bill_name) metaObj.bill_name = String(e.bill_name).trim();
+    if (e.scanned_by_ai) metaObj.scanned_by_ai = true;
     if (e.receipt_image) metaObj.receipt_image = String(e.receipt_image);
     if (Array.isArray(e.attachments) && e.attachments.length > 0) metaObj.attachments = e.attachments;
     if (Array.isArray(e.chatter) && e.chatter.length > 0) metaObj.chatter = e.chatter;
@@ -520,6 +521,7 @@ function deserializeExpense(r) {
     if (meta.journal_code) out.journal_code = meta.journal_code;
     if (meta.bill_id) out.bill_id = Number(meta.bill_id);
     if (meta.bill_name) out.bill_name = meta.bill_name;
+    if (meta.scanned_by_ai) out.scanned_by_ai = true;
     if (meta.receipt_image) out.receipt_image = meta.receipt_image;
     if (Array.isArray(meta.attachments)) out.attachments = meta.attachments;
     if (Array.isArray(meta.chatter) && meta.chatter.length > 0) out.chatter = meta.chatter;
@@ -756,11 +758,11 @@ function deserializeAccountMove(r) {
     ref: r.ref || '',
     origin: cleanOrigin,
     state: r.state || 'draft',
-    payment_state: r.payment_state || 'not_paid',
+    payment_state: (r.state === 'posted' && amountTotal > 0 && Number(r.amount_residual ?? 0) <= 0.001) ? 'paid' : (r.payment_state || 'not_paid'),
     amount_untaxed: amountUntaxed,
-    amount_tax: amountTax,
+    amount_tax: Math.max(0, amountTax),
     amount_total: amountTotal,
-    amount_residual: Number(r.amount_residual || 0),
+    amount_residual: (r.state === 'posted' && amountTotal > 0 && Number(r.amount_residual ?? 0) <= 0.001) ? 0 : Number(r.amount_residual || 0),
     lines: restoredLines,
     journal_items: journalItems,
     chatter: []

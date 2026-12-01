@@ -1024,7 +1024,64 @@ class ERPStore {
     }
   }
 
+  normalizeExpensesAndMoves() {
+    (this.data.expenses || []).forEach((exp) => {
+      if (!exp || typeof exp !== 'object') return;
+      if (Array.isArray(exp.items) && exp.items.length > 0) {
+        let fixedAny = false;
+        exp.items.forEach((it) => {
+          const qty = Math.max(0.001, Number(it.quantity || 1));
+          const rate = Math.max(0, Number(it.tax_rate || 0));
+          const sub = Math.max(0, round2(Number(it.subtotal || 0) || qty * Number(it.price_unit || 0)));
+          const rawTax = Number(it.tax_amount ?? 0);
+          const rawTot = Number(it.total ?? 0);
+          if (rawTax < 0 || (sub > 0 && rawTot <= 0)) {
+            const tax = round2(sub * (rate / 100));
+            it.subtotal = sub;
+            it.tax_amount = tax;
+            it.total = round2(sub + tax);
+            if (!Number(it.price_unit || 0) && qty > 0) it.price_unit = round2(sub / qty);
+            fixedAny = true;
+          }
+        });
+        if (fixedAny || Number(exp.tax_amount || 0) < 0 || (Number(exp.untaxed_amount || 0) > 0 && Number(exp.total_amount || 0) <= 0)) {
+          exp.untaxed_amount = round2(exp.items.reduce((a, it) => a + Number(it.subtotal || 0), 0));
+          exp.tax_amount = Math.max(0, round2(exp.items.reduce((a, it) => a + Number(it.tax_amount || 0), 0)));
+          exp.total_amount = round2(exp.items.reduce((a, it) => a + Number(it.total || 0), 0));
+        }
+      }
+    });
+
+    const moves = (this.data.accounting && this.data.accounting.moves) || [];
+    moves.forEach((m) => {
+      if (!m || typeof m !== 'object') return;
+      if (Array.isArray(m.lines) && m.lines.length > 0) {
+        let fixedLines = false;
+        m.lines.forEach((l) => {
+          const sub = Math.max(0, round2(Number(l.subtotal || 0) || Number(l.quantity || 1) * Number(l.price_unit || 0)));
+          const rate = Math.max(0, Number(l.tax_rate || 0));
+          if (Number(l.tax_amount || 0) < 0 || (sub > 0 && Number(l.total || 0) <= 0)) {
+            l.subtotal = sub;
+            l.tax_amount = round2(sub * (rate / 100));
+            l.total = round2(sub + l.tax_amount);
+            fixedLines = true;
+          }
+        });
+        if (fixedLines || Number(m.amount_tax || 0) < 0 || (Number(m.amount_untaxed || 0) > 0 && Number(m.amount_total || 0) <= 0)) {
+          m.amount_untaxed = round2(m.lines.reduce((s, l) => s + Number(l.subtotal || 0), 0));
+          m.amount_tax = Math.max(0, round2(m.lines.reduce((s, l) => s + Number(l.tax_amount || 0), 0)));
+          m.amount_total = round2(m.amount_untaxed + m.amount_tax + Number(m.amount_financing || 0));
+        }
+      }
+      if (m.state === 'posted' && Number(m.amount_total || 0) > 0 && Number(m.amount_residual ?? 0) <= 0.001) {
+        m.amount_residual = 0;
+        m.payment_state = 'paid';
+      }
+    });
+  }
+
   getBootstrapState() {
+    this.normalizeExpensesAndMoves();
     (this.data.sales || []).forEach((s) => {
       this.normalizeSaleContractInstallments(s);
       s.installment_plan = this.buildSaleInstallmentPlan(s);
@@ -1918,22 +1975,33 @@ class ERPStore {
       items = rawItems.map((it, idx) => {
         const q = Math.max(0.001, Number(it.quantity ?? 1) || 1);
         const p = Math.max(0, Number(it.price_unit ?? 0) || 0);
-        const sub = round2(it.subtotal !== undefined && it.subtotal !== null ? Number(it.subtotal) : q * p);
-        const itRate = it.tax_rate !== undefined && it.tax_rate !== null && it.tax_rate !== '' ? Number(it.tax_rate) : (hasItemTax ? 0 : taxRate);
-        const itTax = it.tax_amount !== undefined && it.tax_amount !== null && it.tax_amount !== '' ? round2(Number(it.tax_amount)) : round2(sub * (itRate / 100));
-        const itTotal = it.total !== undefined && it.total !== null && it.total !== '' && Number(it.total) > 0 ? round2(Number(it.total)) : round2(sub + itTax);
+        const rawSub = it.subtotal !== undefined && it.subtotal !== null ? Number(it.subtotal) : q * p;
+        const sub = round2(rawSub > 0 ? rawSub : q * p);
+        const itRate = it.tax_rate !== undefined && it.tax_rate !== null && it.tax_rate !== '' ? Math.max(0, Number(it.tax_rate)) : (hasItemTax ? 0 : taxRate);
+        const rawItTax = it.tax_amount !== undefined && it.tax_amount !== null && it.tax_amount !== '' ? Number(it.tax_amount) : NaN;
+        const itTax = Number.isFinite(rawItTax) && rawItTax >= 0 ? round2(rawItTax) : round2(sub * (itRate / 100));
+        const rawItTotal = it.total !== undefined && it.total !== null && it.total !== '' ? Number(it.total) : 0;
+        const itTotal = rawItTotal > 0 ? round2(rawItTotal) : round2(sub + itTax);
         return {
           id: it.id || idx + 1,
           product_id: it.product_id ? Number(it.product_id) : null,
           description: String(it.description || it.name || name).trim(),
           quantity: q,
-          price_unit: p,
+          price_unit: p > 0 ? p : (q > 0 ? round2(sub / q) : 0),
           tax_rate: itRate,
           tax_amount: itTax,
           subtotal: sub,
           total: itTotal
         };
       });
+      if (items.length === 1 && items[0].total <= 0 && priceUnit > 0) {
+        const it = items[0];
+        const fallbackTotal = round2(quantity * priceUnit);
+        it.total = fallbackTotal;
+        it.subtotal = it.tax_rate > 0 ? round2(fallbackTotal / (1 + it.tax_rate / 100)) : fallbackTotal;
+        it.tax_amount = Math.max(0, round2(fallbackTotal - it.subtotal));
+        it.price_unit = it.quantity > 0 ? round2(it.subtotal / it.quantity) : fallbackTotal;
+      }
     } else {
       items = [
         {
@@ -2009,6 +2077,7 @@ class ERPStore {
         supplier_vat: suppVat || existing.supplier_vat || (partner ? partner.vat : '') || '',
         analytic_account: String(payload.analytic_account ?? existing.analytic_account).trim(),
         receipt_ref: String(payload.receipt_ref ?? existing.receipt_ref).trim(),
+        scanned_by_ai: Boolean(payload.scanned_by_ai !== undefined ? payload.scanned_by_ai : existing.scanned_by_ai),
         notes: String(payload.notes ?? existing.notes).trim(),
         receipt_image: payload.receipt_image !== undefined ? String(payload.receipt_image || '') : (existing.receipt_image || ''),
         items
@@ -2069,6 +2138,10 @@ class ERPStore {
           linkedVendorBill.amount_untaxed = updated.untaxed_amount;
           linkedVendorBill.amount_tax = updated.tax_amount;
           linkedVendorBill.amount_total = updated.total_amount;
+          if (linkedVendorBill.state === 'posted' && Number(linkedVendorBill.amount_total || 0) > 0 && Number(linkedVendorBill.amount_residual ?? 0) <= 0.001) {
+            linkedVendorBill.amount_residual = 0;
+            linkedVendorBill.payment_state = 'paid';
+          }
           linkedVendorBill.lines = updated.items.map((it, lIdx) => ({
             id: it.id || lIdx + 1,
             product_id: it.product_id || null,
@@ -2129,6 +2202,7 @@ class ERPStore {
       supplier_vat: suppVat || (partner ? partner.vat : '') || '',
       analytic_account: String(payload.analytic_account || 'General').trim(),
       receipt_ref: String(payload.receipt_ref || '').trim(),
+      scanned_by_ai: Boolean(payload.scanned_by_ai),
       notes: String(payload.notes || '').trim(),
       receipt_image: payload.receipt_image ? String(payload.receipt_image) : '',
       attachments: payload.receipt_image

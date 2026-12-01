@@ -317,7 +317,7 @@
                   <td><span class="o_badge o_badge_info">${esc(inv.is_installment ? `Abono Cuota #${inv.installment_number || (idx + 1)}` : (Number(inv.installments_count || 1) > 1 ? `Factura (${inv.installments_count} Cuotas · ${formatMoney(inv.installment_amount || Math.round(Number(inv.amount_total || 0) / Number(inv.installments_count)))} c/u)` : 'Factura'))}</span></td>
                   <td class="text-end"><strong>${formatMoney(inv.amount_total)}</strong></td>
                   <td class="text-end">${formatMoney(inv.amount_residual)}</td>
-                  <td>${paymentStateBadge(inv.payment_state, inv.state)}</td>
+                  <td>${paymentStateBadge(inv.payment_state, inv.state, inv.amount_residual)}</td>
                   <td class="text-end" style="white-space: nowrap;">
                     <button type="button" class="btn btn-sm btn-secondary btn-goto-invoice" data-invoice-id="${inv.id}">Ver Factura</button>
                     ${inv.state === 'posted' && inv.amount_residual > 0 ? `<button type="button" class="btn btn-sm btn-action btn-pay-sale-invoice" data-invoice-id="${inv.id}">Registrar Pago</button>` : ''}

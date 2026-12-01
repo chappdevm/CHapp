@@ -223,6 +223,7 @@
           partner_id: draft.partner_id || '',
           analytic_account: 'General',
           receipt_ref: draft.receipt_ref || '',
+          scanned_by_ai: Boolean(draft.scanned_by_ai),
           notes: draft.notes || '',
           state: 'draft',
           receipt_image: draft.receipt_image || '',
@@ -310,7 +311,7 @@
                 <label for="fExpPartnerVat">NIT / Identificación Proveedor</label>
                 <input type="text" id="fExpPartnerVat" class="o_input" value="${esc(existing.supplier_vat || ((state.data.contacts || []).find((c) => Number(c.id) === Number(existing.partner_id)) || {}).vat || '')}" placeholder="Ej. 900.123.456-7" />
               </div>
-              <div class="o_field_row">
+              <div class="o_field_row" id="fExpReceiptRow" style="${(existing.scanned_by_ai || (existing.receipt_ref && String(existing.receipt_ref).trim())) ? '' : 'display: none;'}">
                 <label for="fExpReceipt">N° Factura / Soporte</label>
                 <input type="text" id="fExpReceipt" class="o_input" value="${esc(existing.receipt_ref || '')}" placeholder="Ej. FE-1234, REC-90" />
               </div>
@@ -449,12 +450,14 @@
       const qty = Number(it.quantity || 1);
       const price = Number(it.price_unit || 0);
       const rate = Number(it.tax_rate || 0);
+      const storedSub = it.subtotal !== undefined && it.subtotal !== null && it.subtotal !== '' ? Number(it.subtotal) : null;
+      const storedTax = it.tax_amount !== undefined && it.tax_amount !== null && it.tax_amount !== '' ? Math.max(0, Number(it.tax_amount)) : null;
       let total = it.total !== undefined && it.total !== null && it.total !== '' && Number(it.total) > 0
         ? Number(it.total)
-        : (it.subtotal !== undefined && it.subtotal !== null && it.subtotal !== '' ? Number(it.subtotal) + Number(it.tax_amount || 0) : Math.round(qty * price * (1 + rate / 100) * 100) / 100);
+        : (storedSub !== null && storedSub > 0 ? storedSub + (storedTax !== null ? storedTax : Math.round(storedSub * (rate / 100) * 100) / 100) : Math.round(qty * price * (1 + rate / 100) * 100) / 100);
       total = Math.round(total * 100) / 100;
-      const sub = it.subtotal !== undefined && it.subtotal !== null && it.subtotal !== '' ? Number(it.subtotal) : (rate > 0 ? Math.round((total / (1 + rate / 100)) * 100) / 100 : total);
-      const tax = it.tax_amount !== undefined && it.tax_amount !== null && it.tax_amount !== '' ? Number(it.tax_amount) : Math.round((total - sub) * 100) / 100;
+      const sub = storedSub !== null && storedSub > 0 && Math.abs(storedSub + (storedTax || 0) - total) < 0.02 ? storedSub : (rate > 0 ? Math.round((total / (1 + rate / 100)) * 100) / 100 : total);
+      const tax = Math.max(0, Math.round((total - sub) * 100) / 100);
       return { ...it, description: it.description || it.name || '', quantity: qty, price_unit: price || (qty > 0 ? Math.round((sub / qty) * 100) / 100 : 0), tax_rate: rate, tax_amount: tax, subtotal: sub, total };
     };
     let recoveredItems = null;
@@ -692,6 +695,9 @@
           document.getElementById('fExpPartnerVat').value = scannedData.supplier_vat;
           existing.supplier_vat = scannedData.supplier_vat;
         }
+        existing.scanned_by_ai = true;
+        const receiptRow = document.getElementById('fExpReceiptRow');
+        if (receiptRow) receiptRow.style.display = '';
         if (scannedData.reference) document.getElementById('fExpReceipt').value = scannedData.reference;
         if (scannedData.date) document.getElementById('fExpDate').value = scannedData.date;
         if (scannedData.total_amount) document.getElementById('fExpTotal').value = formatMoneyInput(Number(scannedData.total_amount));
@@ -772,10 +778,21 @@
     if (saveBtn) {
       saveBtn.addEventListener('click', () => {
         withActionLock(saveBtn, async () => {
-          const name = document.getElementById('fExpName').value.trim();
-          if (!name) { showToast('La descripción del gasto es obligatoria.', true); return; }
-          const totalAmount = parseMoneyInput(document.getElementById('fExpTotal').value);
-          if (!totalAmount || totalAmount <= 0) { showToast('El monto total del gasto debe ser mayor a 0.', true); return; }
+          if (typeof clearFieldErrors === 'function') clearFieldErrors(document.getElementById('expenseForm'));
+          const nameEl = document.getElementById('fExpName');
+          const name = nameEl.value.trim();
+          if (!name) {
+            if (typeof markFieldInvalid === 'function') markFieldInvalid(nameEl);
+            showToast('La descripción del gasto es obligatoria.', true);
+            return;
+          }
+          const totalEl = document.getElementById('fExpTotal');
+          const totalAmount = parseMoneyInput(totalEl.value);
+          if (!totalAmount || totalAmount <= 0) {
+            if (typeof markFieldInvalid === 'function') markFieldInvalid(totalEl);
+            showToast('El monto total del gasto debe ser mayor a 0.', true);
+            return;
+          }
 
           const partnerVal = document.getElementById('fExpPartner').value;
           const partnerNameInput = document.getElementById('fExpPartnerName').value.trim();
@@ -799,9 +816,9 @@
               const totInp = tr.querySelector('[data-field="total"]');
               if (descInp) expenseItems[rIdx].description = descInp.value.trim();
               if (qtyInp) expenseItems[rIdx].quantity = Number(qtyInp.value || 1);
-              if (priceInp) expenseItems[rIdx].price_unit = Number(priceInp.value || 0);
+              if (priceInp) expenseItems[rIdx].price_unit = parseMoneyInput(priceInp.value);
               if (taxInp) expenseItems[rIdx].tax_rate = Number(taxInp.value || 0);
-              if (totInp) expenseItems[rIdx].total = Number(totInp.value || 0);
+              if (totInp) expenseItems[rIdx].total = parseMoneyInput(totInp.value);
             });
           }
 
@@ -813,10 +830,18 @@
               const rawPrice = Number(it.price_unit || 0);
               const rawTot = Number(it.total || 0);
               const tot = rawTot > 0 ? rawTot : round2c(qty * rawPrice * (1 + rate / 100));
-              const sub = it.subtotal !== undefined && it.subtotal !== null && Number(it.subtotal) > 0 ? Number(it.subtotal) : (rate > 0 ? round2c(tot / (1 + rate / 100)) : tot);
-              const tax = it.tax_amount !== undefined && it.tax_amount !== null && Number(it.tax_amount) > 0 ? Number(it.tax_amount) : round2c(tot - sub);
+              const matchesStored = Number(it.subtotal || 0) > 0 && Number(it.tax_amount || 0) >= 0 && Math.abs(round2c(Number(it.subtotal) + Number(it.tax_amount || 0)) - tot) < 0.02;
+              const sub = matchesStored ? Number(it.subtotal) : (rate > 0 ? round2c(tot / (1 + rate / 100)) : tot);
+              const tax = matchesStored ? Number(it.tax_amount || 0) : Math.max(0, round2c(tot - sub));
               return { id: it.id || idx + 1, product_id: it.product_id || null, description: String(it.description || name).trim(), quantity: qty, price_unit: rawPrice > 0 ? rawPrice : (qty > 0 ? round2c(sub / qty) : 0), tax_rate: rate, tax_amount: tax, subtotal: sub, total: tot };
             });
+          if (cleanItems.length === 1 && cleanItems[0].total <= 0 && totalAmount > 0) {
+            const it = cleanItems[0];
+            it.total = totalAmount;
+            it.subtotal = it.tax_rate > 0 ? round2c(totalAmount / (1 + it.tax_rate / 100)) : totalAmount;
+            it.tax_amount = Math.max(0, round2c(totalAmount - it.subtotal));
+            it.price_unit = it.quantity > 0 ? round2c(it.subtotal / it.quantity) : totalAmount;
+          }
           const useLiteral = Boolean(literalTotals && Math.abs(literalTotals.total - totalAmount) < 0.01);
 
           const payload = {
@@ -831,6 +856,7 @@
             supplier_vat: suppVatInput || existing.supplier_vat || '',
             date: document.getElementById('fExpDate').value,
             receipt_ref: document.getElementById('fExpReceipt').value.trim(),
+            scanned_by_ai: Boolean(existing.scanned_by_ai),
             quantity: 1,
             price_unit: totalAmount,
             tax_rate: 0,

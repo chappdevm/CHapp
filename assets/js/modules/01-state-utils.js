@@ -175,6 +175,33 @@
         try { inp.select(); } catch (_) {}
       }
     });
+
+    ['input', 'change'].forEach((evtName) => {
+      document.addEventListener(evtName, (e) => {
+        const target = e.target;
+        if (target && target.classList && target.classList.contains('o_input_error')) {
+          target.classList.remove('o_input_error');
+        }
+      }, true);
+    });
+  }
+
+  function clearFieldErrors(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll('.o_input_error').forEach((el) => el.classList.remove('o_input_error'));
+  }
+
+  function markFieldInvalid(elOrId) {
+    const el = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+    if (!el) return;
+    el.classList.remove('o_input_error');
+    void el.offsetWidth;
+    el.classList.add('o_input_error');
+    try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+    try {
+      el.focus();
+      if (el.hasAttribute('data-money-input') && el.value === '0') el.select();
+    } catch (_) {}
   }
 
   function isInsumoItem(p) {

@@ -3280,5 +3280,85 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
       assert.ok(lc < 900, `${rel} tiene ${lc} líneas (límite < 900)`);
     });
   });
+
+  it('Gastos: marcado en rojo de campos faltantes, N° Factura oculto en manual y visible con IA, total con puntos COP y consistencia Pagado/No Pagado en factura', async () => {
+    const expJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '05-expenses.js'), 'utf8');
+    const stateJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '01-state-utils.js'), 'utf8');
+    const camJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '02-theme-camera.js'), 'utf8');
+    const accDashJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '12-accounting-dashboard.js'), 'utf8');
+    const accFormJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '13-accounting-form.js'), 'utf8');
+    const formCss = origReadFileSync(path.join(__dirname, '..', 'assets', 'css', 'modules', '07-forms-chatter.css'), 'utf8');
+
+    // 1. Marcado en rojo cuando faltan campos obligatorios (ej. monto total = 0)
+    assert.ok(formCss.includes('.o_input.o_input_error'), 'Debe existir estilo rojo .o_input_error en CSS');
+    assert.ok(stateJs.includes('function markFieldInvalid('), 'Debe definir helper markFieldInvalid');
+    assert.ok(expJs.includes('markFieldInvalid(totalEl)'), 'Guardar gasto con monto <= 0 debe marcar en rojo fExpTotal');
+    assert.ok(expJs.includes('markFieldInvalid(nameEl)'), 'Guardar gasto sin descripción debe marcar en rojo fExpName');
+
+    // 2. Campo N° Factura / Soporte oculto al llenar a mano y visible al escanear con IA
+    assert.ok(expJs.includes('id="fExpReceiptRow"') && expJs.includes("display: none;"), 'fExpReceiptRow debe estar oculto en captura manual');
+    assert.ok(camJs.includes('scanned_by_ai: true'), 'Escaneo IA debe marcar scanned_by_ai: true en formDraft');
+    assert.ok(expJs.includes("receiptRow.style.display = ''"), 'Escaneo IA dentro del formulario debe mostrar fExpReceiptRow');
+
+    // 3. Parseo correcto de valores COP formateados con puntos ("2.000.000") en ítems de gasto
+    assert.ok(expJs.includes('parseMoneyInput(priceInp.value)'), 'price_unit de ítem debe usar parseMoneyInput');
+    assert.ok(expJs.includes('parseMoneyInput(totInp.value)'), 'total de ítem debe usar parseMoneyInput');
+
+    // 4. Crear gasto manual por $2.000.000 y verificar total, ítems y consistencia Pagado en factura de proveedor (BILL)
+    const expCreate = await req('/api/expenses', 'POST', {
+      name: 'Viaticos Comercial Corteza',
+      partner_name: 'COMERCIAL CORTEZA S.A.S.',
+      supplier_vat: '901.458.077-1',
+      date: '2026-12-01',
+      journal_code: 'CSH1',
+      payment_mode: 'company_account',
+      price_unit: 2000000,
+      total_amount: 2000000,
+      items: [
+        { id: 1, description: 'Viaticos', quantity: 1, price_unit: 2000000, tax_rate: 0, tax_amount: 0, subtotal: 2000000, total: 2000000 }
+      ]
+    });
+    assert.equal(expCreate.status, 200);
+    const createdExp = expCreate.json.expense;
+    assert.equal(createdExp.total_amount, 2000000);
+    assert.equal(createdExp.items[0].total, 2000000);
+    assert.equal(createdExp.items[0].tax_amount, 0);
+    assert.ok(createdExp.bill_id, 'Debe generar factura de proveedor asociada');
+
+    const linkedBill = expCreate.json.state.accounting.moves.find((m) => Number(m.id) === Number(createdExp.bill_id));
+    assert.ok(linkedBill, 'La factura de proveedor debe existir en contabilidad');
+    assert.equal(linkedBill.state, 'posted');
+    assert.equal(linkedBill.amount_total, 2000000);
+    assert.equal(linkedBill.amount_residual, 0);
+    assert.equal(linkedBill.payment_state, 'paid', 'La factura generada desde gasto debe tener payment_state=paid consistente con saldo $0');
+
+    // 5. Verificar que editar el total del ítem en gasto existente SÍ guarda cambios y actualiza factura
+    const expUpdate = await req('/api/expenses', 'POST', {
+      id: createdExp.id,
+      name: createdExp.name,
+      partner_id: createdExp.partner_id,
+      partner_name: createdExp.partner_name,
+      supplier_vat: createdExp.supplier_vat,
+      date: createdExp.date,
+      journal_code: 'CSH1',
+      payment_mode: 'company_account',
+      price_unit: 2500000,
+      total_amount: 2500000,
+      items: [
+        { id: 1, description: 'Viaticos', quantity: 1, price_unit: 2500000, tax_rate: 0, tax_amount: 0, subtotal: 2500000, total: 2500000 }
+      ]
+    });
+    assert.equal(expUpdate.status, 200);
+    assert.equal(expUpdate.json.expense.total_amount, 2500000);
+    assert.equal(expUpdate.json.expense.items[0].total, 2500000);
+    const updatedBill = expUpdate.json.state.accounting.moves.find((m) => Number(m.id) === Number(createdExp.bill_id));
+    assert.equal(updatedBill.amount_total, 2500000);
+    assert.equal(updatedBill.payment_state, 'paid');
+    assert.equal(updatedBill.amount_residual, 0);
+
+    // 6. Verificar que paymentStateBadge usa residual para evitar inconsistencias visuales Pagado/No Pagado
+    assert.ok(accDashJs.includes('function paymentStateBadge(st, moveState, residual)'), 'paymentStateBadge debe aceptar residual');
+    assert.ok(accFormJs.includes('paymentStateBadge(existing.payment_state, existing.state, calcResidual)'), 'Formulario contable debe pasar calcResidual al badge');
+  });
 });
 

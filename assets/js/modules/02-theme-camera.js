@@ -408,6 +408,7 @@
           state.activeRecordId = 'new';
           state.formDraft = {
             name: res.data.name || 'Gasto proveedor',
+            scanned_by_ai: true,
             partner_id: matched ? matched.id : '',
             partner_name: matched ? matched.name : (res.data.supplier_name || ''),
             supplier_vat: res.data.supplier_vat || (matched ? matched.vat : ''),

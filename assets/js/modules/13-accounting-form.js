@@ -164,7 +164,7 @@
                 </span>
                 <h2 style="font-size: 1.5rem;">${esc(existing.name)}</h2>
               </div>
-              <div>${paymentStateBadge(existing.payment_state, existing.state)}</div>
+              <div>${paymentStateBadge(existing.payment_state, existing.state, calcResidual)}</div>
             </div>
 
             <div class="o_group">
