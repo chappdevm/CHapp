@@ -309,9 +309,10 @@
         const opt = {
           margin: [8, 8, 8, 8],
           filename: filename,
-          image: { type: 'jpeg', quality: 0.98 },
+          image: { type: 'jpeg', quality: 0.96 },
           html2canvas: { scale: 2, useCORS: true, logging: false },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
         };
 
         if (typeof showToast === 'function') showToast('Generando archivo PDF...');
@@ -325,11 +326,15 @@
       }
     }
 
+    if (!autoPrint && typeof window !== 'undefined' && typeof window.html2pdf !== 'function') {
+      if (typeof showToast === 'function') showToast('Generador PDF no disponible; abriendo impresión del navegador...');
+      autoPrint = true;
+    }
+
     let sheetHtml = renderSalePdfSheetHtml(sale);
     const logoData = getLogoDataUrl();
     if (logoData && logoData.startsWith('data:')) {
       sheetHtml = sheetHtml.replace('src="/assets/icons/logo.png"', 'src="' + logoData + '"');
-      sheetHtml = sheetHtml.replace(/onerror="[^"]*"/g, '');
     } else if (typeof window !== 'undefined' && window.location && window.location.origin) {
       sheetHtml = sheetHtml.replace('src="/assets/icons/logo.png"', 'src="' + window.location.origin + '/assets/icons/logo.png"');
     }
@@ -564,7 +569,6 @@
         height: 95px !important;
       }
       .o_pdf_company_logo {
-        display: block !important;
         max-height: 95px !important;
         max-width: 95px !important;
         width: auto !important;
@@ -575,7 +579,6 @@
         margin: 0 auto !important;
       }
       .o_pdf_brand_banner {
-        display: block !important;
         max-height: 102px !important;
         max-width: 100% !important;
         width: auto !important;
@@ -584,6 +587,8 @@
         print-color-adjust: exact !important;
         object-fit: contain !important;
       }
+      .o_pdf_logo_fallback { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 12px; background: #074073; color: #fff; font-weight: 900; font-size: 1.35rem; }
+      .o_pdf_banner_fallback { font-size: 1.15rem; font-weight: 800; color: #074073; }
       .o_pdf_company_details {
         font-size: 0.88rem !important;
       }
@@ -599,14 +604,11 @@
 </body>
 </html>`;
 
-    if (!autoPrint && typeof window !== 'undefined' && typeof window.html2pdf !== 'function') {
-      if (typeof showToast === 'function') showToast('Generador PDF no disponible; abriendo impresión del navegador...');
-      autoPrint = true;
-    }
     if (autoPrint) {
       const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const win = window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
       if (!win) {
         window.print();
       }

@@ -69,6 +69,9 @@ function parsePdfBuffer(pdfInput) {
     }
     clean = clean.replace(/\s+/g, '');
     const buf = Buffer.from(clean, 'base64');
+    if (!buf.length || buf.toString('utf8', 0, 5) !== '%PDF-') {
+      throw new Error('El archivo generado no es un PDF válido.');
+    }
     return buf;
   }
   throw new Error('Formato de PDF inválido para enviar.');
@@ -451,7 +454,15 @@ class BaileysManager {
               return;
             }
 
-            const keepSessionActive = Boolean(this.hasSavedSession || this.connectedNumber) || statusCode !== DisconnectReason?.loggedOut;
+            const isLoggedOut = statusCode === DisconnectReason?.loggedOut || statusCode === 401;
+            if (isLoggedOut) {
+              console.warn(`[Baileys] ⚠️ Sesión revocada desde el teléfono (código ${statusCode}). Limpiando credenciales para generar nuevo QR.`);
+              await this.clearSavedSession();
+              finish();
+              return;
+            }
+
+            const keepSessionActive = Boolean(this.hasSavedSession || this.connectedNumber);
             console.log(`[Baileys] 🔌 Conexión cerrada (código: ${statusCode}). Mantener sesión activa: ${keepSessionActive}`);
 
             if (keepSessionActive) {
@@ -495,6 +506,9 @@ class BaileysManager {
     if (!clean) {
       throw new Error('El contacto no tiene un número celular válido.');
     }
+    if (clean.length < 7) {
+      throw new Error('El teléfono no es válido para WhatsApp (mínimo 7 dígitos).');
+    }
 
     // Formateo celular Colombia: 10 dígitos iniciando en 3 -> 573XXXXXXXXX
     if (clean.length === 10 && clean.startsWith('3')) {
@@ -503,6 +517,17 @@ class BaileysManager {
 
     const jid = `${clean}@s.whatsapp.net`;
     const buffer = parsePdfBuffer(pdfInput);
+
+    if (typeof this.socket.onWhatsApp === 'function') {
+      try {
+        const lookup = await this.socket.onWhatsApp(jid);
+        if (Array.isArray(lookup) && lookup.length > 0 && lookup[0] && lookup[0].exists === false) {
+          throw new Error(`El número +${clean} no parece estar registrado en WhatsApp.`);
+        }
+      } catch (lookupErr) {
+        if (lookupErr && /no parece estar registrado/.test(lookupErr.message)) throw lookupErr;
+      }
+    }
 
     let finalFilename = filename || 'documento.pdf';
     if (!finalFilename.toLowerCase().endsWith('.pdf')) {

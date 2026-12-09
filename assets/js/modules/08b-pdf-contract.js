@@ -248,7 +248,8 @@
     const isColOficina = data.collection_place === 'oficina';
     const isColVendedor = data.collection_place === 'vendedor';
     const company = (typeof state !== 'undefined' && state.data && state.data.settings) || {};
-    const contractCompanyTitle = company.company_name && company.company_name !== 'CH Aluminios' ? company.company_name : 'ALUMINIOS C.H.';
+    const contractCompanyTitle = (company.company_name && company.company_name.trim()) ? company.company_name.trim() : 'ALUMINIOS C.H.';
+    const contractCompanySlogan = (company.company_slogan && company.company_slogan.trim()) ? company.company_slogan.trim() : 'CALIDAD PARA TU HOGAR';
     const contractCompanyAddr = company.company_address
       ? `${company.company_address}${company.company_city ? ` - ${company.company_city}` : ''}`
       : 'MZ 32 CASA 584 LAS MERCEDES CUBA - PEREIRA';
@@ -261,12 +262,12 @@
         <!-- 1. HEADER -->
         <div class="o_contract_header">
           <div class="o_contract_logo_col">
-            <img src="${logoSrc}" alt="Aluminio C.H." class="o_contract_logo_left o_pdf_company_logo" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';" /><span class="o_pdf_logo_fallback" style="display:none;">CH</span>
+            <img src="${logoSrc}" alt="${esc(contractCompanyTitle)}" class="o_contract_logo_left o_pdf_company_logo" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';" /><span class="o_pdf_logo_fallback" style="display:none;">CH</span>
           </div>
           <div class="o_contract_title_col">
             <h1 class="o_contract_main_title">${esc(contractCompanyTitle)}</h1>
-            <div class="o_contract_slogan">CALIDAD PARA TU HOGAR</div>
-            <div class="o_contract_address_cel">DIRECCIÓN: ${esc(contractCompanyAddr)} &nbsp;&nbsp;&nbsp;&nbsp; CEL: ${esc(contractCompanyPhone)}${esc(contractCompanyNit)}${esc(contractCompanyEmail)}</div>
+            <div class="o_contract_slogan">${esc(contractCompanySlogan)}</div>
+            <div class="o_contract_address_cel">DIRECCIÓN: ${esc(contractCompanyAddr)}${contractCompanyPhone ? ` &nbsp;&nbsp; CEL: ${esc(contractCompanyPhone)}` : ''}${esc(contractCompanyNit)}${esc(contractCompanyEmail)}</div>
           </div>
           <div class="o_contract_logo_right">
             ${renderContract3DLogoSvg()}
@@ -745,25 +746,55 @@
       return window.print();
     }
 
+    const cleanSaleName = String(sale ? (sale.name || 'Pedido') : 'CHapp').replace(/[/\\]/g, '_');
+    const filename = `Contrato_${cleanSaleName}.pdf`;
     const container = document.getElementById('contractPdfSheet');
-    if (!container) {
+    let targetEl = null;
+    let offscreen = null;
+
+    if (container) {
+      targetEl = container.cloneNode(true);
+    } else if (sale) {
+      offscreen = document.createElement('div');
+      offscreen.style.cssText = 'position:fixed;left:-9999px;top:0;width:210mm;';
+      offscreen.innerHTML = renderContractPdfSheetHtml(sale);
+      document.body.appendChild(offscreen);
+      targetEl = offscreen.firstElementChild || offscreen;
+    } else {
       return window.print();
     }
 
+    targetEl.style.width = '210mm';
+    targetEl.style.maxWidth = '210mm';
+    targetEl.style.margin = '0 auto';
+    targetEl.style.boxShadow = 'none';
+    targetEl.style.border = 'none';
+    const logoData = typeof getLogoDataUrl === 'function' ? getLogoDataUrl() : '';
+    targetEl.querySelectorAll('.o_pdf_company_logo').forEach((logoImg) => {
+      if (logoData && logoData.startsWith('data:')) {
+        logoImg.src = logoData;
+      }
+    });
+
     const opt = {
       margin: [6, 6, 6, 6],
-      filename: `Contrato_${sale ? (sale.name || 'Pedido') : 'CHapp'}.pdf`,
-      image: { type: 'jpeg', quality: 0.98 },
+      filename,
+      image: { type: 'jpeg', quality: 0.96 },
       html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
     };
 
     try {
       showToast('Generando PDF del Contrato oficial...');
-      await window.html2pdf().set(opt).from(container).save();
-      showToast('Contrato PDF descargado exitosamente.');
+      await window.html2pdf().set(opt).from(targetEl).save();
+      showToast(`Contrato PDF descargado: ${filename}`);
     } catch (err) {
       if (typeof showToast === 'function') showToast('No se pudo exportar el PDF directo; abriendo impresión del navegador...', true);
       window.print();
+    } finally {
+      if (offscreen && offscreen.parentElement) {
+        offscreen.parentElement.removeChild(offscreen);
+      }
     }
   }

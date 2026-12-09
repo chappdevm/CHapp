@@ -788,7 +788,7 @@
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
-  html, body {
+  html, body, html[data-theme="dark"], body[data-theme="dark"] {
     background: #ffffff !important;
     color: #000000 !important;
     margin: 0 !important;
@@ -810,6 +810,8 @@
     max-width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
+    background: #ffffff !important;
+    color: #1f2937 !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
@@ -855,7 +857,6 @@
     height: 95px !important;
   }
   .o_pdf_company_logo {
-    display: block !important;
     max-height: 95px !important;
     max-width: 95px !important;
     width: auto !important;
@@ -866,7 +867,6 @@
     margin: 0 auto !important;
   }
   .o_pdf_brand_banner {
-    display: block !important;
     max-height: 102px !important;
     max-width: 100% !important;
     width: auto !important;

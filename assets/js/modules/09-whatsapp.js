@@ -255,20 +255,33 @@
       }
     }
 
-    const opt = {
+    const MAX_VERCEL_B64 = Math.floor(3.4 * 1024 * 1024);
+    const HARD_MAX_B64 = Math.floor(4.1 * 1024 * 1024);
+    const buildOpt = (scale, quality) => ({
       margin: [6, 6, 6, 6],
       filename: filename || `${record.name}.pdf`,
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-    };
-
-    try {
-      let dataUri = await window.html2pdf().set(opt).from(targetEl).output('datauristring');
+      image: { type: 'jpeg', quality },
+      html2canvas: { scale, useCORS: true, logging: false },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+    });
+    const renderB64 = async (scale, quality) => {
+      let dataUri = await window.html2pdf().set(buildOpt(scale, quality)).from(targetEl).output('datauristring');
       if (typeof dataUri === 'string' && dataUri.includes(';base64,')) {
         dataUri = dataUri.split(';base64,').pop();
       }
       return dataUri;
+    };
+
+    try {
+      let b64 = await renderB64(1.75, 0.88);
+      if (b64 && b64.length > MAX_VERCEL_B64) {
+        b64 = await renderB64(1.25, 0.72);
+      }
+      if (b64 && b64.length > HARD_MAX_B64) {
+        throw new Error('El PDF generado excede el límite permitido para envío automático (4 MB). Descárguelo e intente enviarlo manualmente por WhatsApp.');
+      }
+      return b64;
     } finally {
       if (offscreen && offscreen.parentElement) {
         offscreen.parentElement.removeChild(offscreen);
@@ -276,9 +289,19 @@
     }
   }
 
+  let waSendInFlight = false;
+
   async function sendDocumentViaWhatsApp({ model, record, containerSelector, filename, defaultCaption }) {
+    if (waSendInFlight) {
+      showToast('Ya hay un envío por WhatsApp en proceso, espera un momento...');
+      return;
+    }
     if (!record || !record.id) {
       showToast('Debe guardar el documento antes de enviarlo por WhatsApp.', true);
+      return;
+    }
+    if (record.state === 'cancel') {
+      showToast('No se puede enviar por WhatsApp un documento cancelado.', true);
       return;
     }
 
@@ -360,6 +383,7 @@
     }
 
     showToast(`Generando PDF y enviando por WhatsApp a ${partner.name}...`);
+    waSendInFlight = true;
 
     try {
       const pdfBase64 = await generateDocumentPdfBase64(pdfType, targetRecord, actualSelector, actualFilename);
@@ -387,6 +411,8 @@
       renderModuleWorkspace();
     } catch (err) {
       showToast(err.message, true);
+    } finally {
+      waSendInFlight = false;
     }
   }
 

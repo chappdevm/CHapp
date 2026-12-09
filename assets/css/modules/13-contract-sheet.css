@@ -856,7 +856,7 @@
   }
 }
 
-/* Contract A4 Print Support (prevents blank page when printing #contractPdfSheet) */
+/* Contract A4 Print Support (prevents blank page and page splits when printing #contractPdfSheet) */
 @media print {
   .o_contract_sheet,
   .o_contract_sheet * {
@@ -873,7 +873,14 @@
     box-shadow: none !important;
     border: none !important;
     background: #ffffff !important;
+    color: #074073 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+  .o_contract_table tr,
+  .o_contract_signatures,
+  .o_contract_letra_box {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 }

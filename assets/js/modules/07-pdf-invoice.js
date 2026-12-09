@@ -9,8 +9,9 @@
     if (isNaN(numVal) || numVal === 0) return 'CERO PESOS M/CTE';
     const isNeg = numVal < 0;
     const absVal = Math.abs(numVal);
-    const integerPart = Math.floor(absVal);
-    const cents = Math.round((absVal - integerPart) * 100);
+    const totalCents = Math.round(absVal * 100);
+    const integerPart = Math.floor(totalCents / 100);
+    const cents = totalCents % 100;
 
     const UNIDADES = ['', 'UN', 'DOS', 'TRES', 'CUATRO', 'CINCO', 'SEIS', 'SIETE', 'OCHO', 'NUEVE'];
     const DECENAS_10_19 = ['DIEZ', 'ONCE', 'DOCE', 'TRECE', 'CATORCE', 'QUINCE', 'DIECISÉIS', 'DIECISIETE', 'DIECIOCHO', 'DIECINUEVE'];
@@ -520,9 +521,10 @@
         const opt = {
           margin: [8, 8, 8, 8],
           filename: filename,
-          image: { type: 'jpeg', quality: 0.98 },
+          image: { type: 'jpeg', quality: 0.96 },
           html2canvas: { scale: 2, useCORS: true, logging: false },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
         };
 
         if (typeof showToast === 'function') showToast('Generando archivo PDF...');
@@ -536,11 +538,15 @@
       }
     }
 
+    if (!autoPrint && typeof window !== 'undefined' && typeof window.html2pdf !== 'function') {
+      if (typeof showToast === 'function') showToast('Generador PDF no disponible; abriendo impresión del navegador...');
+      autoPrint = true;
+    }
+
     let sheetHtml = renderInvoicePdfSheetHtml(invoice);
     const logoData = getLogoDataUrl();
     if (logoData && logoData.startsWith('data:')) {
       sheetHtml = sheetHtml.replace('src="/assets/icons/logo.png"', 'src="' + logoData + '"');
-      sheetHtml = sheetHtml.replace(/onerror="[^"]*"/g, '');
     } else if (window.location && window.location.origin) {
       sheetHtml = sheetHtml.replace('src="/assets/icons/logo.png"', 'src="' + window.location.origin + '/assets/icons/logo.png"');
     }
@@ -843,7 +849,6 @@
       .o_pdf_brand_top { display: flex !important; align-items: center !important; gap: 1.15rem !important; }
       .o_pdf_logo_col { display: flex !important; align-items: center !important; justify-content: center !important; flex: 0 0 auto !important; width: 95px !important; height: 95px !important; }
       .o_pdf_company_logo {
-        display: block !important;
         max-height: 95px !important;
         max-width: 95px !important;
         width: auto !important;
@@ -853,7 +858,9 @@
         object-fit: contain !important;
         margin: 0 auto !important;
       }
-      .o_pdf_brand_banner { display: block !important; max-height: 102px !important; max-width: 100% !important; width: auto !important; height: auto !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; object-fit: contain !important; }
+      .o_pdf_brand_banner { max-height: 102px !important; max-width: 100% !important; width: auto !important; height: auto !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; object-fit: contain !important; }
+      .o_pdf_logo_fallback { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 12px; background: #074073; color: #fff; font-weight: 900; font-size: 1.35rem; }
+      .o_pdf_banner_fallback { font-size: 1.15rem; font-weight: 800; color: #074073; }
       .o_pdf_company_details { font-size: 0.88rem !important; }
       .o_pdf_doc_box { width: 100% !important; }
       .o_pdf_watermark { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -866,17 +873,12 @@
 </body>
 </html>`;
 
-    if (!autoPrint && typeof window !== 'undefined' && typeof window.html2pdf !== 'function') {
-      if (typeof showToast === 'function') showToast('Generador PDF no disponible; abriendo impresión del navegador...');
-      autoPrint = true;
-    }
     if (autoPrint) {
       const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const win = window.open(url, '_blank');
-      if (!win) {
-        window.print();
-      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (!win) window.print();
     } else {
       window.print();
     }

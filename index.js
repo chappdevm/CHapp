@@ -408,8 +408,15 @@ function createHandler(store = new ERPStore(undefined, { useSupabase: isSupabase
             throw new Error('Modelo no soportado para envío por WhatsApp.');
           }
 
+          if (record.state === 'cancel') {
+            throw new Error('No se puede enviar por WhatsApp un documento cancelado.');
+          }
+
           if (!targetPhone) {
             throw new Error('El cliente no tiene un número celular registrado en la aplicación.');
+          }
+          if (String(targetPhone).replace(/\D/g, '').length < 7) {
+            throw new Error('El teléfono del cliente no es válido para WhatsApp (mínimo 7 dígitos).');
           }
 
           if (!pdfBase64) {
@@ -432,17 +439,19 @@ function createHandler(store = new ERPStore(undefined, { useSupabase: isSupabase
               : `Hola ${partnerName || ''}, adjuntamos su factura electrónica ${docName} de ${companyName}. Agradecemos su preferencia.`
           );
 
-          const sendResult = await baileysManager.sendPdf(targetPhone, pdfBase64, filename || `${docName}.pdf`, defaultCaption);
+          const resolvedFilename = filename || `${String(docName || 'documento').replace(/[/\\]/g, '_')}.pdf`;
+          const sendResult = await baileysManager.sendPdf(targetPhone, pdfBase64, resolvedFilename, defaultCaption);
+          const sentFile = (sendResult && sendResult.filename) || resolvedFilename;
 
           const chatterMsg = model === 'sales'
             ? (isSaleContract
-                ? `Contrato de venta ${docName} enviado por WhatsApp al cliente (+${sendResult.to}).`
+                ? `Contrato de venta ${docName} (${sentFile}) enviado por WhatsApp al cliente (+${sendResult.to}).`
                 : (isSaleDelivered
-                    ? `Factura de venta del pedido ${docName} enviada por WhatsApp al cliente (+${sendResult.to}).`
-                    : `Cotización ${docName} enviada por WhatsApp al cliente (+${sendResult.to}).`
+                    ? `Factura de venta del pedido ${docName} (${sentFile}) enviada por WhatsApp al cliente (+${sendResult.to}).`
+                    : `Cotización ${docName} (${sentFile}) enviada por WhatsApp al cliente (+${sendResult.to}).`
                   )
               )
-            : `Factura ${docName} enviada por WhatsApp al cliente (+${sendResult.to}).`;
+            : `Factura ${docName} (${sentFile}) enviada por WhatsApp al cliente (+${sendResult.to}).`;
 
           await store.addChatterNote(model === 'sales' ? 'sales' : 'accounting', id, chatterMsg);
 

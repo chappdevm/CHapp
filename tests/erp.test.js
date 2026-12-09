@@ -3644,5 +3644,120 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
 
     await req(`/api/contacts/${contactId}`, 'DELETE');
   });
+
+  it('Auditoría Profunda PDF, Impresión y WhatsApp: clonación A4 de contrato, pagebreak multipágina, compresión <4MB Vercel, bloqueo cancelados, Baileys 401/onWhatsApp, printScript y modo oscuro', async () => {
+    const vm = require('node:vm');
+    const previewCss = origReadFileSync(path.join(__dirname, '..', 'assets', 'css', 'modules', '09-pdf-preview.css'), 'utf8');
+    const contractCss = origReadFileSync(path.join(__dirname, '..', 'assets', 'css', 'modules', '13-contract-sheet.css'), 'utf8');
+    const invoicePdfJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '07-pdf-invoice.js'), 'utf8');
+    const salePdfJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '08-pdf-sale.js'), 'utf8');
+    const contractPdfJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '08b-pdf-contract.js'), 'utf8');
+    const whatsappJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '09-whatsapp.js'), 'utf8');
+    const baileysSrc = origReadFileSync(path.join(__dirname, '..', 'server', 'baileys.js'), 'utf8');
+    const { baileysManager, parsePdfBuffer } = require('../server/baileys');
+
+    // 1. Contrato clona a 210mm, sanea filename e inyecta pagebreak en los 4 exportadores html2pdf
+    assert.ok(contractPdfJs.includes('targetEl = container.cloneNode(true)') && contractPdfJs.includes("targetEl.style.width = '210mm'"), 'downloadContractPdf debe clonar la hoja y forzar ancho 210mm');
+    assert.ok(contractPdfJs.includes("replace(/[/\\\\]/g, '_')"), 'downloadContractPdf debe sanear barras en filename');
+    for (const [name, src] of [['Factura', invoicePdfJs], ['Cotización', salePdfJs], ['Contrato', contractPdfJs], ['WhatsApp', whatsappJs]]) {
+      assert.ok(src.includes("pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }"), `${name} debe configurar pagebreak para evitar cortes de página`);
+    }
+
+    // 2. printScript se calcula DESPUÉS de activar autoPrint por ausencia de html2pdf, y @media print respeta dark mode + fallback logo
+    assert.ok(invoicePdfJs.indexOf("typeof window.html2pdf !== 'function'") < invoicePdfJs.indexOf('const printScript = autoPrint'), 'Factura debe promover autoPrint antes de construir printScript');
+    assert.ok(salePdfJs.indexOf("typeof window.html2pdf !== 'function'") < salePdfJs.indexOf('const printScript = autoPrint'), 'Cotización debe promover autoPrint antes de construir printScript');
+    assert.ok(previewCss.includes('body[data-theme="dark"]'), '09-pdf-preview.css debe forzar papel blanco en impresión bajo tema oscuro');
+    assert.ok(!previewCss.includes('.o_pdf_company_logo {\n    display: block !important;') && !previewCss.includes('.o_pdf_company_logo {\r\n    display: block !important;'), '09-pdf-preview.css no debe forzar display:block !important en logos rotos al imprimir');
+    assert.ok(contractCss.includes('.o_contract_letra_box') && contractCss.includes('break-inside: avoid !important'), '13-contract-sheet.css debe proteger filas, firmas y letra de cambio contra cortes');
+
+    // 3. numberToWordsSpanish maneja acarreo de centavos (1999.999 -> DOS MIL PESOS M/CTE)
+    const ntwStart = invoicePdfJs.indexOf('function numberToWordsSpanish');
+    const ntwEnd = invoicePdfJs.indexOf('let cachedLogoDataUrl');
+    const ntwBox = { exports: {} };
+    vm.runInNewContext(`${invoicePdfJs.slice(ntwStart, ntwEnd)}\nmodule.exports = { numberToWordsSpanish };`, { module: ntwBox });
+    assert.equal(ntwBox.exports.numberToWordsSpanish(1999.999), 'DOS MIL PESOS M/CTE', 'Centavos redondeados a 100 deben acarrear a la parte entera');
+    assert.equal(ntwBox.exports.numberToWordsSpanish(1000000000), 'MIL MILLONES PESOS M/CTE');
+
+    // 4. WhatsApp frontend: compresión adaptativa < 4 MB, bloqueo de cancelados y lock contra doble envío
+    assert.ok(whatsappJs.includes('MAX_VERCEL_B64') && whatsappJs.includes('renderB64(1.25, 0.72)'), '09-whatsapp.js debe recomprimir PDFs grandes para respetar límite Vercel');
+    assert.ok(whatsappJs.includes('let waSendInFlight = false') && whatsappJs.includes("record.state === 'cancel'"), '09-whatsapp.js debe bloquear doble envío y documentos cancelados');
+
+    // 5. Baileys: corta bucle infinito ante 401 loggedOut, rechaza PDFs corruptos y valida onWhatsApp
+    assert.ok(baileysSrc.includes('statusCode === DisconnectReason?.loggedOut || statusCode === 401') && baileysSrc.includes('await this.clearSavedSession()'), 'Baileys debe limpiar sesión revocada (401) en vez de reconectar en bucle infinito');
+    assert.throws(() => parsePdfBuffer('data:application/pdf;base64,bm90LWEtcGRm'), /no es un PDF válido/, 'parsePdfBuffer debe rechazar archivos que no comiencen por %PDF-');
+
+    const origSock = baileysManager.socket;
+    const origStatus = baileysManager.status;
+    try {
+      baileysManager.status = 'CONECTADO';
+      baileysManager.socket = {
+        onWhatsApp: async () => [{ exists: false }],
+        sendPresenceUpdate: async () => {},
+        sendMessage: async () => ({ key: { id: 'mock' } })
+      };
+      await assert.rejects(
+        () => baileysManager.sendPdf('3101234567', 'JVBERi0xLjQK', 'Test.pdf', 'Hola'),
+        /no parece estar registrado en WhatsApp/,
+        'sendPdf debe advertir si onWhatsApp confirma que el número no existe'
+      );
+      await assert.rejects(
+        () => baileysManager.sendPdf('12345', 'JVBERi0xLjQK', 'Test.pdf', 'Hola'),
+        /mínimo 7 dígitos/,
+        'sendPdf debe rechazar teléfonos menores a 7 dígitos'
+      );
+    } finally {
+      baileysManager.socket = origSock;
+      baileysManager.status = origStatus;
+    }
+
+    // 6. Backend POST /api/whatsapp/send: bloquea cancelados, rechaza teléfono corto y registra filename en Chatter
+    const cOk = await req('/api/contacts', 'POST', { name: 'Cliente Audit WA QA', mobile: '3101234567' });
+    const qCancel = await req('/api/sales', 'POST', {
+      partner_id: cOk.json.contact.id,
+      lines: [{ description: 'Puerta Aluminio Audit', quantity: 1, price_unit: 200000, tax_rate: 0 }]
+    });
+    await req(`/api/sales/${qCancel.json.order.id}/action`, 'POST', { action: 'cancel' });
+
+    const cancelSend = await req('/api/whatsapp/send', 'POST', {
+      model: 'sales',
+      id: qCancel.json.order.id,
+      pdfBase64: 'data:application/pdf;base64,JVBERi0xLjQK'
+    });
+    assert.equal(cancelSend.status, 400);
+    assert.ok(cancelSend.json.error.includes('cancelado'), 'Backend debe bloquear envío WhatsApp de documento cancelado');
+
+    const qOk = await req('/api/sales', 'POST', {
+      partner_id: cOk.json.contact.id,
+      lines: [{ description: 'Ventana Audit Chatter', quantity: 1, price_unit: 300000, tax_rate: 0 }]
+    });
+    const shortSend = await req('/api/whatsapp/send', 'POST', {
+      model: 'sales',
+      id: qOk.json.order.id,
+      to: '477',
+      pdfBase64: 'data:application/pdf;base64,JVBERi0xLjQK'
+    });
+    assert.equal(shortSend.status, 400);
+    assert.ok(shortSend.json.error.includes('mínimo 7 dígitos'), 'Backend debe rechazar teléfono corto (<7 dígitos)');
+
+    const origSendPdf = baileysManager.sendPdf;
+    baileysManager.sendPdf = async (phone, _pdf, fname) => ({ ok: true, to: '573101234567', filename: fname });
+    try {
+      const okSend = await req('/api/whatsapp/send', 'POST', {
+        model: 'sales',
+        id: qOk.json.order.id,
+        filename: `Cotizacion_${qOk.json.order.name}.pdf`,
+        pdfBase64: 'data:application/pdf;base64,JVBERi0xLjQK'
+      });
+      assert.equal(okSend.status, 200);
+      const updated = okSend.json.state.sales.find((s) => Number(s.id) === Number(qOk.json.order.id));
+      assert.ok(updated.chatter.some((m) => m.text.includes(`Cotizacion_${qOk.json.order.name}.pdf`) && m.text.includes('+573101234567')), 'Chatter debe registrar el archivo enviado y el destinatario');
+    } finally {
+      baileysManager.sendPdf = origSendPdf;
+    }
+
+    await req(`/api/sales/${qCancel.json.order.id}`, 'DELETE');
+    await req(`/api/sales/${qOk.json.order.id}`, 'DELETE');
+    await req(`/api/contacts/${cOk.json.contact.id}`, 'DELETE');
+  });
 });
 
