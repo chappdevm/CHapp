@@ -3436,12 +3436,35 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     assert.equal(editPaidRes.status, 400, 'Editar gasto ya pagado debe devolver HTTP 400');
     assert.match(editPaidRes.json.error, /ya está Pagado/i);
 
-    // 4. Eliminar gasto -> borrado en cascada de factura asociada y limpieza de insumo huérfano en inventario
+    // 4. Eliminar gasto -> borrado en cascada de factura asociada, asiento, pago de reembolso y limpieza de insumo huérfano en inventario
+    const expRef = created.json.expense.reference;
     const delRes = await req(`/api/expenses/${expId}`, 'DELETE');
     assert.equal(delRes.status, 200);
     assert.ok(!delRes.json.state.accounting.moves.some((m) => Number(m.id) === Number(billId)), 'Eliminar gasto debe eliminar su factura de proveedor asociada');
+    assert.ok(!delRes.json.state.accounting.payments.some((p) => p.ref === expRef || String(p.partner_name || '').includes(expRef)), 'Eliminar gasto debe eliminar también su comprobante de pago/reembolso');
     const invAfterDel = await req('/api/inventory', 'GET');
     assert.ok(!invAfterDel.json.products.some((p) => p.name === 'Insumo Cascada QA'), 'Eliminar gasto único debe limpiar el insumo huérfano en inventario');
+
+    // 4b. Verificar que insumos con identificadores cortos distintos (ej. "Insumo X" vs "Insumo Y") NO se fusionen
+    const distinctExp = await req('/api/expenses', 'POST', {
+      name: 'Compra Dos Tipos Distintos',
+      partner_name: 'Ferretería Flujo QA',
+      date: '2026-12-09',
+      journal_code: 'CSH1',
+      price_unit: 40000,
+      total_amount: 40000,
+      items: [
+        { description: 'Insumo Tipo X', quantity: 2, price_unit: 5000, tax_rate: 0, subtotal: 10000, total: 10000 },
+        { description: 'Insumo Tipo Y', quantity: 3, price_unit: 10000, tax_rate: 0, subtotal: 30000, total: 30000 }
+      ]
+    });
+    assert.equal(distinctExp.status, 200);
+    const invDistinct = await req('/api/inventory', 'GET');
+    const prodX = invDistinct.json.products.find((p) => p.name === 'Insumo Tipo X');
+    const prodY = invDistinct.json.products.find((p) => p.name === 'Insumo Tipo Y');
+    assert.ok(prodX && prodX.qty_available === 2, 'Insumo Tipo X debe crearse por separado con 2 unds');
+    assert.ok(prodY && prodY.qty_available === 3, 'Insumo Tipo Y debe crearse por separado con 3 unds sin fusionarse con X');
+    await req(`/api/expenses/${distinctExp.json.expense.id}`, 'DELETE');
 
     // 5. Contratos Frontend y Gemini OCR fallback 3.8 -> 3.4 + cámara en español
     const stateJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '01-state-utils.js'), 'utf8');

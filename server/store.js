@@ -449,6 +449,10 @@ function isInsumoNameMatch(nameA, nameB) {
   const digitsA = kA.replace(/\D/g, '');
   const digitsB = kB.replace(/\D/g, '');
   if (digitsA === digitsB && Math.min(kA.length, kB.length) >= 6) {
+    // Evitar agrupar insumos con identificadores cortos distintos (ej. "Insumo X" vs "Insumo Y", "Tipo A" vs "Tipo B")
+    const shortA = kA.split(' ').filter((w) => w.length <= 2).join('|');
+    const shortB = kB.split(' ').filter((w) => w.length <= 2).join('|');
+    if (shortA !== shortB) return false;
     if (levenshteinDist(kA, kB) <= 1) return true;
   }
   return false;
@@ -2325,7 +2329,13 @@ class ERPStore {
     if (idx === -1) throw new Error(`Gasto #${id} no encontrado.`);
     const [removed] = this.data.expenses.splice(idx, 1);
 
-    const linkedMoveIds = Array.from(new Set([removed.bill_id, removed.move_id].filter((v) => v !== null && v !== undefined && Number(v) > 0).map(Number)));
+    const expRef = String(removed.reference || '').trim();
+    const extraMoves = (this.data.accounting && Array.isArray(this.data.accounting.moves) ? this.data.accounting.moves : [])
+      .filter((m) => expRef && (m.origin === expRef || m.origin === `Gasto ${expRef}` || m.ref === expRef))
+      .map((m) => Number(m.id));
+    const linkedMoveIds = Array.from(
+      new Set([removed.bill_id, removed.move_id, ...extraMoves].filter((v) => v !== null && v !== undefined && Number(v) > 0).map(Number))
+    );
     const touchedProdIds = new Set();
     if (removed.product_id) touchedProdIds.add(Number(removed.product_id));
     if (Array.isArray(removed.items)) {
@@ -2344,7 +2354,12 @@ class ERPStore {
       );
     }
 
-    // Limpieza en cascada de la factura de proveedor / asiento asociado al gasto
+    // 1. Eliminar primero el registro en hr_expense en Supabase para liberar la FK (hr_expense.move_id -> account_move.id)
+    if (this.supabase) {
+      await this.supabase.deleteExpense(id);
+    }
+
+    // 2. Limpieza en cascada de la factura de proveedor / asiento asociado al gasto (y sus pagos vinculados)
     for (const mid of linkedMoveIds) {
       const linkedMove = (this.data.accounting && this.data.accounting.moves || []).find((m) => Number(m.id) === mid);
       if (linkedMove) {
@@ -2356,7 +2371,21 @@ class ERPStore {
       }
     }
 
-    // Recalcular stock y limpiar insumos huérfanos creados únicamente por este gasto
+    // 3. Limpiar cualquier pago de reembolso remanente vinculado al gasto por payment_id o referencia
+    const orphanPayments = (this.data.accounting && Array.isArray(this.data.accounting.payments) ? this.data.accounting.payments : []).filter(
+      (p) =>
+        (removed.payment_id && Number(p.id) === Number(removed.payment_id)) ||
+        (expRef && (p.ref === expRef || String(p.partner_name || '').includes(`Reembolso ${expRef}`)))
+    );
+    for (const op of orphanPayments) {
+      try {
+        await this.deletePayment(op.id);
+      } catch (err) {
+        console.warn('[deleteExpense] No se pudo eliminar pago de reembolso #' + op.id + ':', err.message);
+      }
+    }
+
+    // 4. Recalcular stock y limpiar insumos huérfanos creados únicamente por este gasto
     this.recomputeInventoryStock();
     if (touchedProdIds.size > 0 && Array.isArray(this.data.products)) {
       for (const pid of touchedProdIds) {
@@ -2375,9 +2404,6 @@ class ERPStore {
     }
 
     this.save();
-    if (this.supabase) {
-      await this.supabase.deleteExpense(id);
-    }
     return removed;
   }
 
