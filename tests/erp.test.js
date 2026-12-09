@@ -3568,5 +3568,81 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     assert.ok(expJs.includes('(e.receipt_ref || \'\').toLowerCase().includes(q)'), 'Buscador de gastos debe filtrar por N° Factura');
     assert.ok(expJs.includes('Array.isArray(e.items) && e.items.some('), 'Buscador de gastos debe filtrar por insumos');
   });
+
+  it('QA Sección 10 (PDF, Impresión y WhatsApp): impresión de contrato, visor móvil/split sin desbordes, fallback de logo/html2pdf, normalización de teléfonos, nombres/mensajes y edición de móvil en contacto', async () => {
+    const vm = require('node:vm');
+    const previewCss = origReadFileSync(path.join(__dirname, '..', 'assets', 'css', 'modules', '09-pdf-preview.css'), 'utf8');
+    const contractCss = origReadFileSync(path.join(__dirname, '..', 'assets', 'css', 'modules', '13-contract-sheet.css'), 'utf8');
+    const invoicePdfJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '07-pdf-invoice.js'), 'utf8');
+    const salePdfJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '08-pdf-sale.js'), 'utf8');
+    const contractPdfJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '08b-pdf-contract.js'), 'utf8');
+    const whatsappJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '09-whatsapp.js'), 'utf8');
+    const salesFormJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '10-sales-form.js'), 'utf8');
+    const contactsJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '04-contacts.js'), 'utf8');
+
+    // 1. Impresión de Contrato (@media print) y diseño responsive en móvil/split sin min-width: 540px
+    assert.ok(!previewCss.includes('min-width: 540px'), '09-pdf-preview.css no debe forzar min-width: 540px en móvil');
+    assert.ok(previewCss.includes('container-type: inline-size'), '09-pdf-preview.css debe activar container-type: inline-size en .o_pdf_paper_viewport');
+    assert.ok(contractCss.includes('@container (width < 640px)'), '13-contract-sheet.css debe tener reglas @container para split-view y móvil');
+    assert.ok(contractCss.includes('@media print') && contractCss.includes('.o_contract_sheet'), '13-contract-sheet.css debe incluir @media print para .o_contract_sheet');
+    assert.ok(contractCss.includes('overflow-wrap: break-word'), '13-contract-sheet.css debe evitar corte de textos largos con overflow-wrap: break-word');
+    assert.ok(contractCss.includes('.o_pdf_logo_fallback') && contractCss.includes('.o_pdf_banner_fallback'), 'Debe definir estilos de fallback visual para logo y banner');
+
+    // 2. Fallback de logo y fallback de html2pdf -> impresión del navegador en Factura, Cotización y Contrato
+    for (const [label, src] of [['Factura', invoicePdfJs], ['Cotización', salePdfJs], ['Contrato', contractPdfJs]]) {
+      assert.ok(src.includes('o_pdf_logo_fallback'), `${label} debe mostrar monograma fallback si falla el logo`);
+      assert.ok(src.includes("typeof window.html2pdf !== 'function'"), `${label} debe detectar cuando html2pdf no está disponible`);
+      assert.ok(src.includes('Generador PDF no disponible; abriendo impresión del navegador'), `${label} debe avisar y caer a impresión del navegador`);
+    }
+    assert.ok(invoicePdfJs.includes('o_pdf_banner_fallback') && salePdfJs.includes('o_pdf_banner_fallback'), 'Factura y Cotización deben mostrar fallback del banner de marca');
+    assert.ok(contractPdfJs.includes('window.print()'), 'Contrato debe caer a window.print() si html2pdf falla o no existe');
+
+    // 3. Normalización de teléfonos WhatsApp (VM execution) + ausencia de "++" + alineación de nombre/mensaje por estado
+    const startIdx = whatsappJs.indexOf('function normalizeWhatsAppPhone');
+    const endIdx = whatsappJs.indexOf('function closeWhatsAppModal');
+    assert.ok(startIdx >= 0 && endIdx > startIdx, '09-whatsapp.js debe definir normalizeWhatsAppPhone');
+    const fnBox = { exports: {} };
+    vm.runInNewContext(`${whatsappJs.slice(startIdx, endIdx)}\nmodule.exports = { normalizeWhatsAppPhone };`, { module: fnBox });
+    const { normalizeWhatsAppPhone } = fnBox.exports;
+
+    assert.equal(normalizeWhatsAppPhone('+57 310 123 4567'), '573101234567', 'Debe normalizar número con +57 y espacios');
+    assert.equal(normalizeWhatsAppPhone('3101234567'), '573101234567', 'Debe anteponer 57 a móvil colombiano de 10 dígitos sin prefijo');
+    assert.equal(normalizeWhatsAppPhone('310 123 4567'), '573101234567', 'Debe limpiar espacios y anteponer 57');
+    assert.equal(normalizeWhatsAppPhone('573101234567'), '573101234567', 'Debe conservar prefijo 57 ya presente');
+    assert.equal(normalizeWhatsAppPhone(''), '', 'Debe retornar vacío cuando no hay número');
+    assert.equal(normalizeWhatsAppPhone('12345'), '', 'Debe rechazar números inválidos menores a 7 dígitos');
+    assert.equal(normalizeWhatsAppPhone('abc ---'), '', 'Debe rechazar texto sin dígitos');
+
+    assert.ok(!whatsappJs.includes('++${'), 'Toast de WhatsApp no debe duplicar el signo +');
+    assert.ok(whatsappJs.includes('Contrato_${cleanOrderName}.pdf') && whatsappJs.includes('Cotizacion_${cleanOrderName}.pdf'), 'WhatsApp debe alinear nombre de archivo con Contrato/Cotización');
+    assert.ok(whatsappJs.includes('Factura_${String(linkedInv.name || cleanOrderName)'), 'WhatsApp en pedido entregado debe usar nombre de la factura vinculada');
+    assert.ok(whatsappJs.includes('if (offscreen && offscreen.parentElement)'), 'generateDocumentPdfBase64 debe limpiar correctamente el contenedor offscreen');
+
+    // 4. Protección contra formDraft null en 10-sales-form.js y maxlength=20 en 04-contacts.js
+    assert.ok(/const syncSaleDraft = \(\) => \{\r?\n\s*if \(!state\.formDraft\) return;/.test(salesFormJs), 'syncSaleDraft debe validar state.formDraft antes de acceder a sus propiedades');
+    assert.ok(contactsJs.includes('id="fContactMobile"') && contactsJs.includes('maxlength="20"'), 'Campo móvil en Contactos debe permitir maxlength="20" para +57 con espacios');
+
+    // 5. Persistencia al editar ÚNICAMENTE el campo mobile de un contacto existente
+    const createdContact = await req('/api/contacts', 'POST', {
+      name: 'Cliente QA Movil Solo',
+      doc_type: 'CC',
+      vat: '1088990011',
+      mobile: '+57 310 123 4567'
+    });
+    assert.equal(createdContact.status, 200);
+    const contactId = createdContact.json.contact.id;
+
+    const updatedMobileOnly = await req('/api/contacts', 'POST', {
+      id: contactId,
+      name: 'Cliente QA Movil Solo',
+      doc_type: 'CC',
+      vat: '1088990011',
+      mobile: '310 987 6543'
+    });
+    assert.equal(updatedMobileOnly.status, 200, 'Editar solo el campo mobile debe persistir sin rechazar por "sin cambios"');
+    assert.equal(updatedMobileOnly.json.contact.mobile, '310 987 6543');
+
+    await req(`/api/contacts/${contactId}`, 'DELETE');
+  });
 });
 

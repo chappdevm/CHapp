@@ -43,13 +43,14 @@
   }
 
   .o_pdf_paper_viewport {
-    padding: 0.5rem 0.25rem;
+    padding: 0.4rem 0.25rem;
     -webkit-overflow-scrolling: touch;
   }
 
   .o_pdf_sheet {
-    min-width: 540px;
-    padding: 1.25rem 0.85rem;
+    min-width: 0;
+    width: 100%;
+    padding: 0.9rem 0.65rem;
   }
 }
 
@@ -199,6 +200,7 @@
   overflow: auto;
   background: #525659;
   flex: 1;
+  container-type: inline-size;
 }
 
 /* Simulación física de Hoja A4 / Factura Legal */

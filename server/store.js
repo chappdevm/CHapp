@@ -1586,12 +1586,20 @@ class ERPStore {
       const isContactChanged =
         name !== existing.name ||
         isCompanyVal !== existing.is_company ||
-        (payload.company_name !== undefined && String(payload.company_name).trim() !== String(existing.company_name || '').trim()) ||
-        (payload.vat !== undefined && String(payload.vat).trim() !== String(existing.vat || '').trim()) ||
-        (payload.email !== undefined && String(payload.email).trim() !== String(existing.email || '').trim()) ||
-        (payload.phone !== undefined && String(payload.phone).trim() !== String(existing.phone || '').trim()) ||
-        (payload.payment_term !== undefined && String(payload.payment_term).trim() !== String(existing.payment_term || '').trim()) ||
-        (payload.notes !== undefined && String(payload.notes).trim() !== String(existing.notes || '').trim());
+        (updated.doc_type !== existing.doc_type) ||
+        (String(updated.company_name || '').trim() !== String(existing.company_name || '').trim()) ||
+        (String(updated.vat || '').trim() !== String(existing.vat || '').trim()) ||
+        (String(updated.function || '').trim() !== String(existing.function || '').trim()) ||
+        (String(updated.email || '').trim() !== String(existing.email || '').trim()) ||
+        (String(updated.phone || '').trim() !== String(existing.phone || '').trim()) ||
+        (String(updated.mobile || '').trim() !== String(existing.mobile || '').trim()) ||
+        (String(updated.street || '').trim() !== String(existing.street || '').trim()) ||
+        (String(updated.city || '').trim() !== String(existing.city || '').trim()) ||
+        (String(updated.payment_term || '').trim() !== String(existing.payment_term || '').trim()) ||
+        (Number(updated.customer_rank || 0) !== Number(existing.customer_rank || 0)) ||
+        (Number(updated.supplier_rank || 0) !== Number(existing.supplier_rank || 0)) ||
+        (JSON.stringify(updated.category_ids || []) !== JSON.stringify(existing.category_ids || [])) ||
+        (String(updated.notes || '').trim() !== String(existing.notes || '').trim());
 
       if (!isContactChanged) {
         return this.getEnrichedContacts().find((c) => Number(c.id) === Number(existing.id));

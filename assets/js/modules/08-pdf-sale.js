@@ -101,10 +101,10 @@
           <div class="o_pdf_brand_identity">
             <div class="o_pdf_brand_top">
               <div class="o_pdf_logo_col">
-                <img src="${logoSrc}" alt="CH Aluminios" class="o_pdf_company_logo" onerror="if(!this.src.startsWith('data:'))this.style.display='none'" />
+                <img src="${logoSrc}" alt="CH Aluminios" class="o_pdf_company_logo" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';" /><span class="o_pdf_logo_fallback" style="display:none;">CH</span>
               </div>
               <div class="o_pdf_company_title_box">
-                <img src="${bannerSrc}" alt="${esc(company.company_name || 'CH Aluminios')} - Calidad para tu Hogar" class="o_pdf_brand_banner" onerror="if(!this.src.startsWith('data:'))this.style.display='none'" />
+                <img src="${bannerSrc}" alt="${esc(company.company_name || 'CH Aluminios')} - Calidad para tu Hogar" class="o_pdf_brand_banner" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" /><span class="o_pdf_banner_fallback" style="display:none;">${esc(company.company_name || 'CH Aluminios')}</span>
               </div>
             </div>
             <div class="o_pdf_company_info">
@@ -599,6 +599,10 @@
 </body>
 </html>`;
 
+    if (!autoPrint && typeof window !== 'undefined' && typeof window.html2pdf !== 'function') {
+      if (typeof showToast === 'function') showToast('Generador PDF no disponible; abriendo impresión del navegador...');
+      autoPrint = true;
+    }
     if (autoPrint) {
       const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -607,17 +611,7 @@
         window.print();
       }
     } else {
-      const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${isQuotation ? 'Cotizacion' : 'Pedido'}_${(sale.name || 'documento').replace(/[\/\\]/g, '_')}.html`;
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => {
-        if (a.parentNode) a.parentNode.removeChild(a);
-        URL.revokeObjectURL(url);
-      }, 1000);
+      window.print();
     }
   }
 

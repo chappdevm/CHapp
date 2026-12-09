@@ -261,7 +261,7 @@
         <!-- 1. HEADER -->
         <div class="o_contract_header">
           <div class="o_contract_logo_col">
-            <img src="${logoSrc}" alt="Aluminio C.H." class="o_contract_logo_left o_pdf_company_logo" onerror="if(!this.src.startsWith('data:'))this.style.display='none'" />
+            <img src="${logoSrc}" alt="Aluminio C.H." class="o_contract_logo_left o_pdf_company_logo" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-flex';" /><span class="o_pdf_logo_fallback" style="display:none;">CH</span>
           </div>
           <div class="o_contract_title_col">
             <h1 class="o_contract_main_title">${esc(contractCompanyTitle)}</h1>
@@ -741,6 +741,7 @@
     }
 
     if (typeof window.html2pdf !== 'function') {
+      if (typeof showToast === 'function') showToast('Generador PDF no disponible; abriendo impresión del navegador...');
       return window.print();
     }
 
@@ -762,6 +763,7 @@
       await window.html2pdf().set(opt).from(container).save();
       showToast('Contrato PDF descargado exitosamente.');
     } catch (err) {
-      showToast('Error generando PDF: ' + err.message, true);
+      if (typeof showToast === 'function') showToast('No se pudo exportar el PDF directo; abriendo impresión del navegador...', true);
+      window.print();
     }
   }

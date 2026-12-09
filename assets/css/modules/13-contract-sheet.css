@@ -772,3 +772,108 @@
     grid-template-columns: 1fr !important;
   }
 }
+
+/* Responsive PDF Preview inside narrow split-pane & mobile (< 640px) */
+.o_pdf_sheet,
+.o_pdf_sheet p,
+.o_pdf_sheet td,
+.o_pdf_sheet th,
+.o_pdf_amount_words {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.o_pdf_logo_fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #074073, #14B5D9);
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 1.35rem;
+  letter-spacing: 0.04em;
+}
+
+.o_pdf_banner_fallback {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #074073;
+  line-height: 1.2;
+}
+
+@container (width < 640px) {
+  .o_pdf_sheet {
+    min-width: 0 !important;
+    width: 100% !important;
+    padding: 0.9rem 0.7rem !important;
+    font-size: 0.74rem !important;
+  }
+  .o_pdf_brand_header {
+    grid-template-columns: 1fr !important;
+    gap: 0.75rem !important;
+  }
+  .o_pdf_brand_top {
+    gap: 0.65rem !important;
+  }
+  .o_pdf_logo_col {
+    width: 60px !important;
+    height: 60px !important;
+  }
+  .o_pdf_company_logo {
+    max-width: 60px !important;
+    max-height: 60px !important;
+  }
+  .o_pdf_brand_banner {
+    max-height: 58px !important;
+  }
+  .o_pdf_client_section,
+  .o_pdf_bottom_grid,
+  .o_pdf_signatures_section {
+    grid-template-columns: 1fr !important;
+    gap: 0.65rem !important;
+  }
+  .o_pdf_totals_section {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .o_pdf_items_table {
+    width: 100% !important;
+    table-layout: fixed !important;
+    font-size: 0.68rem !important;
+  }
+  .o_pdf_items_table th,
+  .o_pdf_items_table td {
+    padding: 0.3rem 0.22rem !important;
+    width: auto !important;
+    white-space: normal !important;
+  }
+  .o_pdf_watermark {
+    font-size: 2.3rem !important;
+    padding: 0.35rem 1rem !important;
+  }
+}
+
+/* Contract A4 Print Support (prevents blank page when printing #contractPdfSheet) */
+@media print {
+  .o_contract_sheet,
+  .o_contract_sheet * {
+    visibility: visible !important;
+  }
+  .o_contract_sheet {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 6mm 8mm !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

@@ -7,6 +7,15 @@
   // ==================== BAILEYS WHATSAPP CLIENT INTEGRATION ====================
   let waPollInterval = null;
 
+  function normalizeWhatsAppPhone(rawPhone) {
+    let clean = String(rawPhone || '').replace(/\D/g, '');
+    if (clean.length < 7) return '';
+    if (clean.length === 10 && clean.startsWith('3')) {
+      clean = '57' + clean;
+    }
+    return clean;
+  }
+
   function closeWhatsAppModal() {
     if (waPollInterval) {
       clearInterval(waPollInterval);
@@ -23,10 +32,7 @@
     const directText = options.directText || '';
     let preloadedStatus = options.preloadedStatus || null;
 
-    let cleanPhone = String(directPhone).replace(/\D/g, '');
-    if (cleanPhone.length === 10 && cleanPhone.startsWith('3')) {
-      cleanPhone = '57' + cleanPhone;
-    }
+    const cleanPhone = normalizeWhatsAppPhone(directPhone);
 
     const backdrop = document.createElement('div');
     backdrop.id = 'modalWhatsAppBackdrop';
@@ -210,11 +216,12 @@
 
     let container = document.querySelector(containerSelector);
     let targetEl = null;
+    let offscreen = null;
 
     if (container) {
       targetEl = container.cloneNode(true);
     } else {
-      const offscreen = document.createElement('div');
+      offscreen = document.createElement('div');
       offscreen.style.position = 'fixed';
       offscreen.style.left = '-9999px';
       offscreen.style.top = '0';
@@ -233,13 +240,12 @@
     targetEl.style.boxShadow = 'none';
     targetEl.style.border = 'none';
     const logoData = typeof getLogoDataUrl === 'function' ? getLogoDataUrl() : '';
-    const logoImg = targetEl.querySelector('.o_pdf_company_logo');
-    if (logoImg) {
+    targetEl.querySelectorAll('.o_pdf_company_logo').forEach((logoImg) => {
       logoImg.style.display = 'block';
       if (logoData && logoData.startsWith('data:')) {
         logoImg.src = logoData;
       }
-    }
+    });
     const bannerData = typeof getBannerDataUrl === 'function' ? getBannerDataUrl() : '';
     const bannerImg = targetEl.querySelector('.o_pdf_brand_banner');
     if (bannerImg) {
@@ -264,8 +270,8 @@
       }
       return dataUri;
     } finally {
-      if (!container && targetEl && targetEl.parentElement === document.body) {
-        document.body.removeChild(targetEl.parentElement);
+      if (offscreen && offscreen.parentElement) {
+        offscreen.parentElement.removeChild(offscreen);
       }
     }
   }
@@ -278,9 +284,14 @@
 
     const partner = (state.data.contacts || []).find((c) => Number(c.id) === Number(record.partner_id));
     const phone = partner ? (partner.mobile || partner.phone) : '';
+    const normalizedPhone = normalizeWhatsAppPhone(phone);
 
-    if (!phone || !phone.trim()) {
+    if (!phone || !String(phone).trim()) {
       showToast(`El cliente "${partner ? partner.name : 'sin contacto'}" no tiene un número celular registrado en la aplicación.`, true);
+      return;
+    }
+    if (!normalizedPhone) {
+      showToast(`El teléfono "${phone}" del cliente "${partner ? partner.name : ''}" no es un número válido de WhatsApp (mínimo 7 dígitos, ej. 310 123 4567 o +57 310 123 4567).`, true);
       return;
     }
 
@@ -290,13 +301,12 @@
     let targetRecord = record;
     let actualSelector = containerSelector;
     let actualFilename = filename;
+    let docLabel = '';
+    const companyName = (state.data && state.data.settings && state.data.settings.company_name) || 'CH Aluminios';
 
     if (model === 'sales') {
-      if (record.state === 'sale') {
-        pdfType = 'contract';
-        actualSelector = '#contractPdfSheet';
-        if (!actualFilename) actualFilename = `Contrato_${record.name}.pdf`;
-      } else if (record.state === 'delivered') {
+      const cleanOrderName = String(record.name || 'COT').replace(/[\/\\]/g, '_');
+      if (record.state === 'delivered') {
         const moves = (state.data.accounting && state.data.accounting.moves) || [];
         const linkedInv = moves.find((m) => (record.invoice_ids || []).includes(m.id) && m.state !== 'cancel') || moves.find((m) => (m.origin === record.name || m.ref === record.name) && m.state !== 'cancel');
         if (linkedInv) {
@@ -305,16 +315,31 @@
           targetRecord = linkedInv;
           pdfType = 'invoice';
           actualSelector = '#invoicePdfSheet';
-          if (!actualFilename) actualFilename = `Factura_${linkedInv.name.replace(/\//g, '_')}.pdf`;
+          actualFilename = `Factura_${String(linkedInv.name || cleanOrderName).replace(/[\/\\]/g, '_')}.pdf`;
+          docLabel = `Factura ${linkedInv.name}`;
         } else {
           pdfType = 'sales';
-          if (!actualFilename) actualFilename = `Factura_Pedido_${record.name}.pdf`;
+          actualFilename = actualFilename || `Factura_Pedido_${cleanOrderName}.pdf`;
+          docLabel = `Factura del pedido ${record.name}`;
         }
+      } else if (record.state === 'sale' || actualSelector === '#contractPdfSheet') {
+        pdfType = 'contract';
+        actualSelector = '#contractPdfSheet';
+        actualFilename = `Contrato_${cleanOrderName}.pdf`;
+        docLabel = `Contrato ${record.name}`;
       } else {
         pdfType = 'sales';
-        if (!actualFilename) actualFilename = `Cotizacion_${record.name}.pdf`;
+        actualFilename = `Cotizacion_${cleanOrderName}.pdf`;
+        docLabel = `Cotización ${record.name}`;
       }
+    } else {
+      const isVendorBill = record.move_type === 'in_invoice';
+      const cleanInvName = String(record.name || 'FAC').replace(/[\/\\]/g, '_');
+      actualFilename = actualFilename || `${isVendorBill ? 'FacturaProveedor' : 'Factura'}_${cleanInvName}.pdf`;
+      docLabel = `${isVendorBill ? 'Factura de Proveedor' : 'Factura'} ${record.name || ''}`.trim();
     }
+
+    const resolvedCaption = defaultCaption || `Hola ${partner ? partner.name : ''}, adjuntamos tu ${docLabel} de ${companyName}.`;
 
     try {
       let st = await apiCall('/api/whatsapp/status', 'GET');
@@ -323,13 +348,9 @@
         st = await apiCall('/api/whatsapp/connect', 'POST');
       }
       if (st.status !== 'CONECTADO') {
-        const docLabel = model === 'sales'
-          ? (record.state === 'sale' ? 'Contrato' : (record.state === 'delivered' ? 'Factura' : 'Cotización'))
-          : (record.name || 'Factura');
-        const directText = `Hola ${partner ? partner.name : ''}, adjuntamos tu ${docLabel}.`;
         showWhatsAppQrModal(
           () => sendDocumentViaWhatsApp({ model, record, containerSelector, filename, defaultCaption }),
-          { directPhone: phone, directText, preloadedStatus: st }
+          { directPhone: normalizedPhone, directText: resolvedCaption, preloadedStatus: st }
         );
         return;
       }
@@ -349,13 +370,13 @@
       const res = await apiCall('/api/whatsapp/send', 'POST', {
         model: sendModel,
         id: sendId,
-        to: phone,
+        to: normalizedPhone,
         pdfBase64,
         filename: actualFilename || `${record.name}.pdf`,
-        caption: defaultCaption
+        caption: resolvedCaption
       });
 
-      showToast(res.message || `Documento enviado con éxito por WhatsApp a +${phone}.`);
+      showToast(res.message || `Documento enviado con éxito por WhatsApp a +${normalizedPhone}.`);
 
       const boot = await fetch('/api/bootstrap');
       if (boot.ok) {

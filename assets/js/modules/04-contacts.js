@@ -430,11 +430,11 @@
               </div>
               <div class="o_field_row">
                 <label for="fContactPhone">Teléfono Fijo</label>
-                <input type="tel" id="fContactPhone" class="o_input" value="${esc(existing.phone)}" placeholder="Ej. (606) 334-5566 o 3345566" maxlength="15" autocomplete="tel" />
+                <input type="tel" id="fContactPhone" class="o_input" value="${esc(existing.phone)}" placeholder="Ej. (606) 334-5566 o 3345566" maxlength="20" autocomplete="tel" />
               </div>
               <div class="o_field_row">
                 <label for="fContactMobile">Móvil / WhatsApp</label>
-                <input type="tel" id="fContactMobile" class="o_input" value="${esc(existing.mobile)}" placeholder="Ej. 310 456 7890 o +57 310 456 7890" maxlength="16" autocomplete="tel" />
+                <input type="tel" id="fContactMobile" class="o_input" value="${esc(existing.mobile)}" placeholder="Ej. 310 456 7890 o +57 310 456 7890" maxlength="20" autocomplete="tel" />
               </div>
               <div class="o_field_row">
                 <label for="fContactStreet">Dirección Fiscal</label>

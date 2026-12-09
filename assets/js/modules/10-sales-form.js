@@ -422,6 +422,7 @@
     wireChatterEvents('sales', existing.id);
 
     const syncSaleDraft = () => {
+      if (!state.formDraft) return;
       const partnerEl = document.getElementById('fSalePartner');
       const termEl = document.getElementById('fSalePaymentTerm');
       const finEl = document.getElementById('fSaleFinancingRate');
@@ -744,13 +745,14 @@
           const order = savedOrder || existing;
           const isDelivered = order.state === 'delivered';
           const isContract = !isDelivered && (order.state === 'sale' || currentDocType === 'contract');
+          const linkedInv = isDelivered && linkedOrderMoves.length > 0 ? linkedOrderMoves[0] : null;
           const containerSelector = isContract
             ? '#contractPdfSheet'
-            : (isDelivered && linkedOrderMoves.length > 0 ? '#invoicePdfSheet' : '.o_sale_pdf_preview #salePdfSheet');
+            : (linkedInv ? '#invoicePdfSheet' : '.o_sale_pdf_preview #salePdfSheet');
           const cleanName = (order.name || 'COT').replace(/[\/\\]/g, '_');
           const filename = isContract
             ? `Contrato_${cleanName}.pdf`
-            : (isDelivered && linkedOrderMoves.length > 0 ? `Factura_${cleanName}.pdf` : `Cotizacion_${cleanName}.pdf`);
+            : (linkedInv ? `Factura_${String(linkedInv.name || cleanName).replace(/[\/\\]/g, '_')}.pdf` : `Cotizacion_${cleanName}.pdf`);
 
           await sendDocumentViaWhatsApp({
             model: 'sales',
