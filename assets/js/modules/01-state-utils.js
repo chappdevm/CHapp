@@ -107,6 +107,35 @@
   }
   const escapeHtml = esc;
 
+  function sanitizeImageSrc(src) {
+    if (!src || typeof src !== 'string') return '';
+    const s = src.trim();
+    if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(s)) {
+      return s.replace(/\s+/g, '');
+    }
+    if (/^\/assets\/[A-Za-z0-9._/-]+(?:\?v=[A-Za-z0-9._-]+)?$/.test(s)) {
+      return s;
+    }
+    return '';
+  }
+
+  function getAuthToken() {
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('chapp_auth_token')) {
+        return sessionStorage.getItem('chapp_auth_token');
+      }
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('chapp_remember_token')) {
+        return localStorage.getItem('chapp_remember_token');
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function getAuthHeaders(extra = {}) {
+    const token = getAuthToken();
+    return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra };
+  }
+
   function round2(val) {
     const num = Number(val);
     return Number.isFinite(num) ? Math.round(num * 100) / 100 : 0;
@@ -270,13 +299,27 @@
   async function apiCall(url, method = 'GET', body = null) {
     const opts = {
       method,
-      headers: { 'Content-Type': 'application/json' }
+      credentials: 'same-origin',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' })
     };
     if (body !== null) {
       opts.body = JSON.stringify(body);
     }
     const res = await fetch(url, opts);
-    const json = await res.json();
+    let json = {};
+    try {
+      json = await res.json();
+    } catch (_) {
+      json = { ok: false, error: `Error HTTP ${res.status}` };
+    }
+    if (res.status === 401 && url !== '/api/auth/login') {
+      try {
+        if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('chapp_auth_token');
+        if (typeof localStorage !== 'undefined') localStorage.removeItem('chapp_remember_token');
+      } catch (_) {}
+      if (typeof openLogin === 'function') openLogin();
+      throw new Error(json.error || 'Tu sesión expiró. Por favor inicia sesión nuevamente.');
+    }
     if (!res.ok || !json.ok) {
       throw new Error(json.error || 'Error en la solicitud al servidor');
     }

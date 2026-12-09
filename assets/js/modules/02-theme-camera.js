@@ -293,7 +293,9 @@
   }
 
   function openImageLightbox(src, title = 'Comprobante de Factura') {
-    if (!src) return;
+    const safeSrc = typeof sanitizeImageSrc === 'function' ? sanitizeImageSrc(src) : src;
+    if (!safeSrc) return;
+    src = safeSrc;
     let overlay = document.getElementById('oImageLightboxOverlay');
     if (!overlay) {
       overlay = document.createElement('div');
@@ -347,6 +349,22 @@
     overlay.style.display = 'flex';
   }
   window.openImageLightbox = openImageLightbox;
+
+  if (typeof document !== 'undefined' && !window.__chappLightboxDelegated) {
+    window.__chappLightboxDelegated = true;
+    document.addEventListener('click', (e) => {
+      const trigger = e.target && e.target.closest ? e.target.closest('[data-lightbox-open]') : null;
+      if (!trigger) return;
+      const title = trigger.getAttribute('data-lightbox-title') || 'Comprobante de Factura';
+      let src = trigger.tagName === 'IMG' ? trigger.getAttribute('src') : '';
+      if (!src) {
+        const box = trigger.closest('.o_chatter_attachments_box, .o_chatter_msg_attachment, #formReceiptPreviewWrap');
+        const img = box ? box.querySelector('img') : null;
+        src = img ? img.getAttribute('src') : '';
+      }
+      if (src) openImageLightbox(src, title);
+    });
+  }
 
   function openExpenseCameraDialog(targetCallback) {
     const dialog = document.getElementById('expenseAiCameraDialog');

@@ -1090,9 +1090,20 @@ class ERPStore {
       this.normalizeSaleContractInstallments(s);
       s.installment_plan = this.buildSaleInstallmentPlan(s);
     });
+    const rawSettings = this.data.settings || {};
+    const safeSettings = {
+      ...rawSettings,
+      users: Array.isArray(rawSettings.users)
+        ? rawSettings.users.map((u) => {
+            if (!u || typeof u !== 'object') return u;
+            const { password, password_hash, secret, token, ...safeUser } = u;
+            return safeUser;
+          })
+        : []
+    };
     return {
       meta: this.data.meta,
-      settings: this.data.settings,
+      settings: safeSettings,
       contacts: this.getEnrichedContacts(),
       products: this.data.products,
       expenses: this.data.expenses,
@@ -2101,7 +2112,9 @@ class ERPStore {
         receipt_ref: String(payload.receipt_ref ?? existing.receipt_ref).trim(),
         scanned_by_ai: Boolean(payload.scanned_by_ai !== undefined ? payload.scanned_by_ai : existing.scanned_by_ai),
         notes: String(payload.notes ?? existing.notes).trim(),
-        receipt_image: payload.receipt_image !== undefined ? String(payload.receipt_image || '') : (existing.receipt_image || ''),
+        receipt_image: payload.receipt_image !== undefined
+          ? (/^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(String(payload.receipt_image || '').trim()) || /^\/assets\/[A-Za-z0-9._/-]+$/.test(String(payload.receipt_image || '').trim()) ? String(payload.receipt_image).trim() : '')
+          : (existing.receipt_image || ''),
         items
       };
       if (updated.receipt_image) {
@@ -2288,13 +2301,13 @@ class ERPStore {
       receipt_ref: String(payload.receipt_ref || '').trim(),
       scanned_by_ai: Boolean(payload.scanned_by_ai),
       notes: String(payload.notes || '').trim(),
-      receipt_image: payload.receipt_image ? String(payload.receipt_image) : '',
-      attachments: payload.receipt_image
+      receipt_image: (/^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(String(payload.receipt_image || '').trim()) || /^\/assets\/[A-Za-z0-9._/-]+$/.test(String(payload.receipt_image || '').trim())) ? String(payload.receipt_image).trim() : '',
+      attachments: (/^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(String(payload.receipt_image || '').trim()) || /^\/assets\/[A-Za-z0-9._/-]+$/.test(String(payload.receipt_image || '').trim()))
         ? [{
             id: 1,
             name: `Factura_${String(payload.receipt_ref || reference).replace(/[\/\\]/g, '_')}.jpg`,
             type: 'image/jpeg',
-            data: String(payload.receipt_image),
+            data: String(payload.receipt_image).trim(),
             date: this.formatNowShort()
           }]
         : [],
@@ -2307,13 +2320,13 @@ class ERPStore {
       items,
       chatter: [
         { id: this.nextChatterId(), author: this.getActiveAuthor(), date: this.formatNowShort(), text: `Gasto ${reference} creado en estado Borrador.` },
-        ...(payload.receipt_image
+        ...(payload.receipt_image && (/^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(String(payload.receipt_image).trim()) || /^\/assets\/[A-Za-z0-9._/-]+$/.test(String(payload.receipt_image).trim()))
           ? [{
               id: this.nextChatterId(),
               author: this.getActiveAuthor(),
               date: this.formatNowShort(),
               text: `Foto de la factura escaneada guardada como archivo adjunto (Factura_${String(payload.receipt_ref || reference).replace(/[\/\\]/g, '_')}.jpg).`,
-              attachment: String(payload.receipt_image),
+              attachment: String(payload.receipt_image).trim(),
               attachment_name: `Factura_${String(payload.receipt_ref || reference).replace(/[\/\\]/g, '_')}.jpg`
             }]
           : [])

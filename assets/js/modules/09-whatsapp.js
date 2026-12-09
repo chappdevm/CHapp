@@ -402,7 +402,10 @@
 
       showToast(res.message || `Documento enviado con éxito por WhatsApp a +${normalizedPhone}.`);
 
-      const boot = await fetch('/api/bootstrap');
+      const boot = await fetch('/api/bootstrap', {
+        credentials: 'same-origin',
+        headers: typeof getAuthHeaders === 'function' ? getAuthHeaders() : {}
+      });
       if (boot.ok) {
         const json = await boot.json();
         state.data = json.data;

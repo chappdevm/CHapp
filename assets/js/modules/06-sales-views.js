@@ -432,17 +432,20 @@
     modal.querySelector('#btnCloseInvChoice').addEventListener('click', close);
     modal.querySelector('#btnCancelInvChoice').addEventListener('click', close);
 
-    modal.querySelector('#btnConfirmInvChoice').addEventListener('click', () => {
-      let amount = remaining;
-      if (optPart.checked) {
-        amount = parseMoneyInput(inpPart.value);
-        if (amount <= 0 || amount > remaining) {
-          showToast(`El valor del abono debe estar entre $ 1 y ${formatMoney(remaining)}.`, true);
-          return;
+    const confirmInvBtn = modal.querySelector('#btnConfirmInvChoice');
+    confirmInvBtn.addEventListener('click', () => {
+      withActionLock(confirmInvBtn, async () => {
+        let amount = remaining;
+        if (optPart.checked) {
+          amount = parseMoneyInput(inpPart.value);
+          if (amount <= 0 || amount > remaining) {
+            showToast(`El valor del abono debe estar entre $ 1 y ${formatMoney(remaining)}.`, true);
+            return;
+          }
         }
-      }
-      close();
-      callback(amount);
+        await callback(amount);
+        close();
+      });
     });
   }
 

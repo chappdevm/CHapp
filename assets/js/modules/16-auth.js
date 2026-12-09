@@ -316,16 +316,18 @@
       });
     }
 
-    // Quick user selection
+    // Quick user selection (prefills email only; never embeds credentials in client JS)
     quickBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
-        const userId = Number(btn.getAttribute('data-user-id'));
         const userEmail = btn.getAttribute('data-user-email');
         const emailInput = document.getElementById('loginEmail');
         const passInputEl = document.getElementById('loginPassword');
         if (emailInput && userEmail) emailInput.value = userEmail;
-        if (passInputEl) passInputEl.value = '123456';
-        performLogin({ user_id: userId, email: userEmail, password: '123456' });
+        if (passInputEl) {
+          passInputEl.value = '';
+          passInputEl.focus();
+        }
+        showToast('Ingresa tu contraseña para iniciar sesión.');
       });
     });
 
@@ -363,6 +365,7 @@
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(credentials)
       });
@@ -443,7 +446,10 @@
     }
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch (_) {}
     try {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.removeItem('chapp_auth_token');
@@ -454,6 +460,9 @@
         localStorage.removeItem('chapp_user');
       }
     } catch (_) {}
+    state.data = null;
+    state.currentApp = null;
+    state.formDraft = null;
 
     openLogin();
     showToast('Sesión cerrada correctamente.');

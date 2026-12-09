@@ -399,17 +399,22 @@
               <div id="formReceiptPreviewWrap">
                 ${
                   existing.receipt_image
-                    ? `<div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
-                        <img src="${existing.receipt_image}" class="o_expense_receipt_preview" alt="Comprobante factura" onclick="openImageLightbox(this.src, 'Comprobante de Factura')" title="Clic para ver tamaño grande" />
+                    ? (() => {
+                        const safeReceipt = typeof sanitizeImageSrc === 'function' ? sanitizeImageSrc(existing.receipt_image) : '';
+                        if (!safeReceipt) return `<span style="font-size: 0.85rem; color: var(--o-muted);">Adjunto no válido.</span>`;
+                        const safeDlName = `Factura_${esc((existing.receipt_ref || existing.reference || 'Gasto').replace(/[\/\\]/g, '_'))}.jpg`;
+                        return `<div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                        <img src="${esc(safeReceipt)}" class="o_expense_receipt_preview" alt="Comprobante factura" data-lightbox-open="1" data-lightbox-title="Comprobante de Factura" title="Clic para ver tamaño grande" />
                         <div style="display: flex; flex-direction: column; gap: 6px;">
-                          <span class="o_badge o_badge_success" style=" align-self: flex-start;">✓ Foto de Factura Adjuntada</span>
+                          <span class="o_badge o_badge_success" style="align-self: flex-start;">✓ Foto de Factura Adjuntada</span>
                           <span style="font-size: 0.82rem; color: var(--o-muted);">Este archivo queda guardado en el gasto y registrado en el Chatter.</span>
                           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="openImageLightbox(document.querySelector('#formReceiptPreviewWrap img')?.src, 'Comprobante de Factura')">Ver Tamaño Completo</button>
-                            <a href="${existing.receipt_image}" download="Factura_${esc((existing.receipt_ref || existing.reference || 'Gasto').replace(/[\/\\]/g, '_'))}.jpg" class="btn btn-sm btn-secondary" style="text-decoration: none;">Descargar Adjunto</a>
+                            <button type="button" class="btn btn-sm btn-secondary" data-lightbox-open="1" data-lightbox-title="Comprobante de Factura">Ver Tamaño Completo</button>
+                            <a href="${esc(safeReceipt)}" download="${safeDlName}" class="btn btn-sm btn-secondary" style="text-decoration: none;">Descargar Adjunto</a>
                           </div>
                         </div>
-                      </div>`
+                      </div>`;
+                      })()
                     : `<span style="font-size: 0.85rem; color: var(--o-muted);">Sin foto adjunta. Al escanear la factura o adjuntar una foto, se guardará como archivo adjunto y quedará registrada en el Chatter.</span>`
                 }
               </div>
@@ -639,8 +644,9 @@
     const updateReceiptAttachmentPreview = (imgSrc) => {
       currentReceiptImage = imgSrc;
       const wrap = document.getElementById('formReceiptPreviewWrap');
-      if (wrap) {
-        wrap.innerHTML = `<div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;"><img src="${imgSrc}" class="o_expense_receipt_preview" alt="Comprobante factura" onclick="openImageLightbox(this.src, 'Comprobante de Factura')" title="Clic para ver tamaño grande" /><div style="display: flex; flex-direction: column; gap: 6px;"><span class="o_badge o_badge_success" style="align-self: flex-start;">✓ Foto de Factura Adjuntada</span><span style="font-size: 0.82rem; color: var(--o-muted);">Se guardará como archivo adjunto y quedará registrada en el Chatter al guardar el gasto.</span><div style="display: flex; gap: 8px; flex-wrap: wrap;"><button type="button" class="btn btn-sm btn-secondary" onclick="openImageLightbox(document.querySelector('#formReceiptPreviewWrap img')?.src, 'Comprobante de Factura')">Ver Tamaño Completo</button><a href="${imgSrc}" download="Factura_Adjunta.jpg" class="btn btn-sm btn-secondary" style="text-decoration: none;">Descargar Adjunto</a></div></div></div>`;
+      const safeImgSrc = typeof sanitizeImageSrc === 'function' ? sanitizeImageSrc(imgSrc) : '';
+      if (wrap && safeImgSrc) {
+        wrap.innerHTML = `<div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;"><img src="${esc(safeImgSrc)}" class="o_expense_receipt_preview" alt="Comprobante factura" data-lightbox-open="1" data-lightbox-title="Comprobante de Factura" title="Clic para ver tamaño grande" /><div style="display: flex; flex-direction: column; gap: 6px;"><span class="o_badge o_badge_success" style="align-self: flex-start;">✓ Foto de Factura Adjuntada</span><span style="font-size: 0.82rem; color: var(--o-muted);">Se guardará como archivo adjunto y quedará registrada en el Chatter al guardar el gasto.</span><div style="display: flex; gap: 8px; flex-wrap: wrap;"><button type="button" class="btn btn-sm btn-secondary" data-lightbox-open="1" data-lightbox-title="Comprobante de Factura">Ver Tamaño Completo</button><a href="${esc(safeImgSrc)}" download="Factura_Adjunta.jpg" class="btn btn-sm btn-secondary" style="text-decoration: none;">Descargar Adjunto</a></div></div></div>`;
       }
     };
 

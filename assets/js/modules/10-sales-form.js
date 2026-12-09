@@ -764,8 +764,10 @@
       });
     }
 
+    let saleActionInFlight = false;
     container.querySelectorAll('[data-sale-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (saleActionInFlight) return;
         withActionLock(btn, async () => {
           const action = btn.getAttribute('data-sale-action');
 
@@ -781,6 +783,8 @@
             }
 
             promptInvoiceCreation(existing, remaining, async (chosenAmount) => {
+              if (saleActionInFlight) return;
+              saleActionInFlight = true;
               try {
                 if (canSave) {
                   await saveOrderNow(false);
@@ -798,25 +802,32 @@
                 }
               } catch (err) {
                 showToast(err.message, true);
+              } finally {
+                saleActionInFlight = false;
               }
             });
             return;
           }
 
-          if (canSave) {
-            await saveOrderNow(false);
+          saleActionInFlight = true;
+          try {
+            if (canSave) {
+              await saveOrderNow(false);
+            }
+            const res = await apiCall(`/api/sales/${state.activeRecordId}/action`, 'POST', { action });
+            state.formDraft = null;
+            if (action === 'confirm') {
+              state.activeSaleTab = 'contract';
+              state.currentSaleDocType = 'contract';
+            } else if (action === 'deliver') {
+              state.activeSaleTab = 'lines';
+              state.currentSaleDocType = 'invoice';
+            }
+            showToast('Estado del pedido actualizado.');
+            renderModuleWorkspace();
+          } finally {
+            saleActionInFlight = false;
           }
-          const res = await apiCall(`/api/sales/${state.activeRecordId}/action`, 'POST', { action });
-          state.formDraft = null;
-          if (action === 'confirm') {
-            state.activeSaleTab = 'contract';
-            state.currentSaleDocType = 'contract';
-          } else if (action === 'deliver') {
-            state.activeSaleTab = 'lines';
-            state.currentSaleDocType = 'invoice';
-          }
-          showToast('Estado del pedido actualizado.');
-          renderModuleWorkspace();
         }).catch((err) => showToast(err.message, true));
       });
     });

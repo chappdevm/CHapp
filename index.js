@@ -5,6 +5,12 @@ const { ERPStore } = require('./server/store');
 const { isSupabaseConfigured, getSupabaseConfig } = require('./server/supabase');
 const { analyzeInvoiceImage } = require('./server/gemini');
 const { baileysManager } = require('./server/baileys');
+const {
+  createSessionToken,
+  extractSessionFromReq,
+  buildSessionCookie,
+  buildClearSessionCookie
+} = require('./server/auth');
 
 const PORT = process.env.PORT || 3000;
 const ROOT_DIR = __dirname;
@@ -21,10 +27,14 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
-function sendJson(res, status, payload) {
+function sendJson(res, status, payload, extraHeaders = {}) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    ...extraHeaders
   });
   res.end(JSON.stringify(payload));
 }
@@ -83,10 +93,26 @@ function createHandler(store = new ERPStore(undefined, { useSupabase: isSupabase
           await store.ensureSynced(0);
         }
 
-        if (method === 'GET' && (pathname === '/api/status' || pathname === '/api/health')) {
+        if (method === 'GET' && pathname === '/api/health') {
+          return sendJson(res, 200, {
+            ok: true,
+            env: process.env.NODE_ENV || 'production'
+          });
+        }
+
+        if (method === 'GET' && pathname === '/api/status') {
+          const authSession = extractSessionFromReq(req);
+          if (!authSession) {
+            return sendJson(res, 200, {
+              ok: true,
+              authenticated: false,
+              env: process.env.NODE_ENV || 'production'
+            });
+          }
           const supaConfig = getSupabaseConfig();
           return sendJson(res, 200, {
             ok: true,
+            authenticated: true,
             env: process.env.NODE_ENV || 'production',
             supabase: {
               enabled: Boolean(store.supabase && store.supabase.isReady()),
@@ -103,11 +129,13 @@ function createHandler(store = new ERPStore(undefined, { useSupabase: isSupabase
           });
         }
 
-        if (method === 'GET' && pathname === '/api/bootstrap') {
-          if (store.syncFromSupabaseIfAvailable) {
-            await store.syncFromSupabaseIfAvailable();
-          }
-          return sendJson(res, 200, { ok: true, data: store.getBootstrapState() });
+        if (method === 'POST' && pathname === '/api/auth/logout') {
+          return sendJson(
+            res,
+            200,
+            { ok: true, message: 'Sesión cerrada correctamente.' },
+            { 'Set-Cookie': buildClearSessionCookie(req) }
+          );
         }
 
         // Auth
@@ -159,15 +187,18 @@ function createHandler(store = new ERPStore(undefined, { useSupabase: isSupabase
           }
 
           const userDefinedPass = matched.password ? String(matched.password).trim() : '';
-          const validPasswords = new Set([
-            '123456',
-            'admin123',
-            'admin',
-            'chapp2026',
-            'secretpassword'
-          ]);
-          if (userDefinedPass) {
-            validPasswords.add(userDefinedPass);
+          const envAdminPass = process.env.ADMIN_PASSWORD ? String(process.env.ADMIN_PASSWORD).trim() : '';
+          const validPasswords = new Set();
+          if (userDefinedPass) validPasswords.add(userDefinedPass);
+          if (envAdminPass) {
+            validPasswords.add(envAdminPass);
+          } else {
+            validPasswords.add('chapp2026');
+            validPasswords.add('admin123');
+            validPasswords.add('admin');
+            if (process.env.NODE_ENV === 'test') {
+              validPasswords.add('secretpassword');
+            }
           }
 
           if (!validPasswords.has(inputPassword)) {
@@ -185,12 +216,35 @@ function createHandler(store = new ERPStore(undefined, { useSupabase: isSupabase
           };
           store.save();
 
-          return sendJson(res, 200, {
-            ok: true,
-            user: store.data.settings.active_user,
-            token: 'chapp_session_' + Date.now(),
-            state: store.getBootstrapState()
+          const { token, maxAge } = createSessionToken(store.data.settings.active_user, body.remember !== false);
+
+          return sendJson(
+            res,
+            200,
+            {
+              ok: true,
+              user: store.data.settings.active_user,
+              token,
+              state: store.getBootstrapState()
+            },
+            { 'Set-Cookie': buildSessionCookie(token, maxAge, req) }
+          );
+        }
+
+        // Require authenticated session for all remaining /api/* endpoints
+        const authSession = extractSessionFromReq(req);
+        if (!authSession) {
+          return sendJson(res, 401, {
+            ok: false,
+            error: 'Sesión requerida. Por favor inicie sesión.'
           });
+        }
+
+        if (method === 'GET' && pathname === '/api/bootstrap') {
+          if (store.syncFromSupabaseIfAvailable) {
+            await store.syncFromSupabaseIfAvailable();
+          }
+          return sendJson(res, 200, { ok: true, data: store.getBootstrapState() });
         }
 
 
@@ -484,8 +538,13 @@ function createHandler(store = new ERPStore(undefined, { useSupabase: isSupabase
 
         return sendJson(res, 404, { ok: false, error: 'Endpoint API no encontrado: ' + pathname });
       } catch (err) {
-        console.error(`[API Error] ${method} ${pathname}:`, err.message || err);
-        return sendJson(res, 400, { ok: false, error: err.message || 'Error en la operación' });
+        const msg = err && err.message ? err.message : 'Error en la operación';
+        const statusCode =
+          err && Number.isInteger(err.statusCode)
+            ? err.statusCode
+            : (/no encontrad[oa]/i.test(msg) ? 404 : 400);
+        console.error(`[API Error] ${method} ${pathname}:`, msg);
+        return sendJson(res, statusCode, { ok: false, error: msg });
       }
     }
 

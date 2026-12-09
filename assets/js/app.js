@@ -9,18 +9,26 @@
     setupDialogFallbacks();
 
     try {
-      const res = await fetch('/api/bootstrap');
-      if (!res.ok) {
-        throw new Error(`Error HTTP ${res.status} (${res.statusText || 'Ruta no encontrada'})`);
-      }
-      const json = await res.json();
-      state.data = json.data;
-      updateSystray();
-      const authenticated = typeof isUserAuthenticated === 'function' ? isUserAuthenticated() : true;
-      if (authenticated) {
-        openHomeMenu();
-      } else {
+      const headers = typeof getAuthHeaders === 'function' ? getAuthHeaders() : {};
+      const res = await fetch('/api/bootstrap', { credentials: 'same-origin', headers });
+      if (res.status === 401) {
+        try {
+          if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('chapp_auth_token');
+          if (typeof localStorage !== 'undefined') localStorage.removeItem('chapp_remember_token');
+        } catch (_) {}
         openLogin();
+      } else if (!res.ok) {
+        throw new Error(`Error HTTP ${res.status} (${res.statusText || 'Ruta no encontrada'})`);
+      } else {
+        const json = await res.json();
+        state.data = json.data;
+        updateSystray();
+        const authenticated = typeof isUserAuthenticated === 'function' ? isUserAuthenticated() : true;
+        if (authenticated) {
+          openHomeMenu();
+        } else {
+          openLogin();
+        }
       }
     } catch (err) {
       showToast('Error cargando estado del ERP: ' + err.message, true);

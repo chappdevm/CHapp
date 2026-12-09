@@ -41,6 +41,7 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
   let server;
   let baseUrl;
   let tempDbPath;
+  let authToken = '';
 
   before(async () => {
     tempDbPath = path.join(os.tmpdir(), `chapp_erp_test_${Date.now()}.json`);
@@ -48,6 +49,13 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     const addr = server.address();
     baseUrl = `http://127.0.0.1:${addr.port}`;
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'chappdevm@gmail.com', password: 'secretpassword' })
+    });
+    const loginJson = await loginRes.json();
+    authToken = loginJson.token || '';
   });
 
   after(async () => {
@@ -59,14 +67,19 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     }
   });
 
-  async function req(endpoint, method = 'GET', body = undefined) {
+  async function req(endpoint, method = 'GET', body = undefined, opts = {}) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (!opts.unauth && authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
+    }
+    if (opts.headers) Object.assign(headers, opts.headers);
     const res = await fetch(`${baseUrl}${endpoint}`, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
     const json = await res.json();
-    return { status: res.status, json };
+    return { status: res.status, json, headers: res.headers };
   }
 
   it('serves the Home Menu HTML, CSS, JS, and all 5 custom PNG module icons', async () => {
@@ -1964,7 +1977,7 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     // Verificación de visualización ampliada de comprobante (lightbox) y compresión
     assert.ok(jsTextExp.includes('function openImageLightbox('), 'Debe existir función openImageLightbox');
     assert.ok(jsTextExp.includes('function compressImageFile('), 'Debe existir función compressImageFile');
-    assert.ok(jsTextExp.includes('openImageLightbox(this.src'), 'La imagen del comprobante debe abrirse en lightbox');
+    assert.ok(jsTextExp.includes('data-lightbox-open="1"') && jsTextExp.includes('openImageLightbox(src, title)'), 'La imagen del comprobante debe abrirse en lightbox de forma segura');
     assert.ok(!jsTextExp.includes('onclick="window.open(this.src)"'), 'No debe usar window.open en comprobantes para evitar bloqueo del navegador');
 
     // Verificación de ventana elegante de reintento ante fallos de lectura de imagen
@@ -2166,7 +2179,7 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
       return elements[id];
     }
 
-    const bootstrapRes = await fetch(`${baseUrl}/api/bootstrap`);
+    const bootstrapRes = await fetch(`${baseUrl}/api/bootstrap`, { headers: { Authorization: `Bearer ${authToken}` } });
     const bootstrapJson = await bootstrapRes.json();
 
     const sandbox = {
@@ -3758,6 +3771,86 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     await req(`/api/sales/${qCancel.json.order.id}`, 'DELETE');
     await req(`/api/sales/${qOk.json.order.id}`, 'DELETE');
     await req(`/api/contacts/${cOk.json.contact.id}`, 'DELETE');
+  });
+
+  it('QA Sección 13 (Seguridad y Robustez): autenticación HMAC obligatoria en API, 404 en IDs inexistentes, sin XSS en adjuntos, sin claves/passwords expuestos y bloqueos anti doble clic', async () => {
+    const authJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '16-auth.js'), 'utf8');
+    const expJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '05-expenses.js'), 'utf8');
+    const chatterJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '14-settings-chatter.js'), 'utf8');
+    const salesViewsJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '06-sales-views.js'), 'utf8');
+    const salesFormJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '10-sales-form.js'), 'utf8');
+
+    // 1. Endpoints protegidos rechazan llamadas sin sesión (401) y tokens falsificados (401)
+    for (const [ep, m] of [
+      ['/api/bootstrap', 'GET'],
+      ['/api/inventory', 'GET'],
+      ['/api/whatsapp/status', 'GET'],
+      ['/api/sales', 'POST'],
+      ['/api/accounting/moves', 'POST'],
+      ['/api/expenses', 'POST'],
+      ['/api/contacts', 'POST'],
+      ['/api/settings', 'POST'],
+      ['/api/reset', 'POST']
+    ]) {
+      const r = await req(ep, m, m === 'POST' ? {} : undefined, { unauth: true });
+      assert.equal(r.status, 401, `${m} ${ep} sin sesión debe responder 401`);
+    }
+
+    const forged = await req('/api/bootstrap', 'GET', undefined, {
+      unauth: true,
+      headers: { Authorization: 'Bearer chapp_session_eyJ1aWQiOjF9.forgedsignature' }
+    });
+    assert.equal(forged.status, 401, 'Token HMAC falsificado debe ser rechazado con 401');
+
+    // 2. /api/status sin sesión NO expone URL de Supabase ni conteos; /api/auth/logout limpia cookie
+    const pubStatus = await req('/api/status', 'GET', undefined, { unauth: true });
+    assert.equal(pubStatus.status, 200);
+    assert.equal(pubStatus.json.authenticated, false);
+    assert.equal(pubStatus.json.supabase, undefined, '/api/status público no debe exponer supabase URL ni conteos');
+
+    const logoutRes = await req('/api/auth/logout', 'POST', {});
+    assert.equal(logoutRes.status, 200);
+    assert.ok((logoutRes.headers.get('set-cookie') || '').includes('Max-Age=0'), 'Logout debe expirar cookie chapp_session');
+
+    // 3. Sin contraseñas quemadas en cliente ni en /api/bootstrap; '123456' rechazado
+    assert.ok(!authJs.includes("'123456'"), '16-auth.js no debe contener contraseña quemada 123456');
+    const weakPass = await req('/api/auth/login', 'POST', { email: 'chappdevm@gmail.com', password: '123456' }, { unauth: true });
+    assert.equal(weakPass.status, 401, 'Contraseña débil 123456 debe ser rechazada');
+
+    const boot = await req('/api/bootstrap', 'GET');
+    assert.equal(boot.status, 200);
+    assert.ok((boot.json.data.settings.users || []).every((u) => !('password' in u)), 'settings.users en bootstrap nunca debe incluir campo password');
+
+    // 4. IDs inexistentes en DELETE y POST .../action devuelven 404 controlado (no 400 ni 500)
+    const nfDelSale = await req('/api/sales/999999', 'DELETE');
+    assert.equal(nfDelSale.status, 404);
+    const nfActSale = await req('/api/sales/999999/action', 'POST', { action: 'confirm' });
+    assert.equal(nfActSale.status, 404);
+    const nfDelContact = await req('/api/contacts/999999', 'DELETE');
+    assert.equal(nfDelContact.status, 404);
+    const nfActMove = await req('/api/accounting/moves/999999/action', 'POST', { action: 'post' });
+    assert.equal(nfActMove.status, 404);
+
+    // 5. XSS en receipt_image bloqueado en backend y sin onclick inline en adjuntos/Chatter
+    assert.ok(!expJs.includes('onclick="openImageLightbox('), '05-expenses.js no debe usar onclick inline con src/título');
+    assert.ok(!chatterJs.includes('onclick="openImageLightbox('), '14-settings-chatter.js no debe usar onclick inline con receipt_image');
+
+    const xssExp = await req('/api/expenses', 'POST', {
+      name: 'Gasto XSS Img Test',
+      partner_name: 'Proveedor XSS Img',
+      date: '2026-12-09',
+      journal_code: 'CSH1',
+      total_amount: 10000,
+      receipt_image: "javascript:alert(1)'\"><img src=x onerror=alert(1)>",
+      items: [{ description: 'Insumo XSS Img', quantity: 1, price_unit: 10000, tax_rate: 0, total: 10000 }]
+    });
+    assert.equal(xssExp.status, 200);
+    assert.equal(xssExp.json.expense.receipt_image, '', 'Backend debe descartar receipt_image malicioso que no sea data:image/');
+    await req(`/api/expenses/${xssExp.json.expense.id}`, 'DELETE');
+
+    // 6. Bloqueos anti doble clic en modal de factura y acciones de venta
+    assert.ok(salesViewsJs.includes('withActionLock(confirmInvBtn'), 'Botón confirmar factura parcial/total debe usar withActionLock');
+    assert.ok(salesFormJs.includes('let saleActionInFlight = false;'), 'Acciones de venta (confirm/deliver/create_invoice) deben bloquear disparos concurrentes');
   });
 });
 
