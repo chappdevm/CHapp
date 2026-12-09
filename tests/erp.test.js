@@ -3478,5 +3478,95 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     assert.ok(geminiJs.includes('gemini-3.8-flash') && geminiJs.includes('gemini-3.4-flash'), 'gemini.js debe incluir fallback 3.8 -> 3.4');
     assert.ok(!geminiJs.includes('${lastMsg}'), 'gemini.js no debe exponer errores crudos de API al usuario');
   });
+
+  it('Auditoría Integral Gastos: sin doble descuento en Caja/Banco, sincronización 3 vías al editar borrador (cuenta/monto/ítems), IVA mixto, adjunto sin mutar existing y búsqueda completa', async () => {
+    const boot0 = await req('/api/bootstrap', 'GET');
+    const csh0 = boot0.json.data.accounting.journals.find((j) => j.code === 'CSH1').balance;
+    const neq0 = boot0.json.data.accounting.journals.find((j) => j.code === 'NEQ').balance;
+
+    // 1. Crear gasto en Borrador con IVA mixto (19% + 0%) y cantidad decimal (1.5) en CSH1
+    // Ítem 1: 1.5 * 100.000 = 150.000 + 19% IVA (28.500) = 178.500
+    // Ítem 2: 1 * 21.500 (0% IVA) = 21.500  -> Total = 200.000
+    const created = await req('/api/expenses', 'POST', {
+      name: 'Compra Mixta IVA y Decimales',
+      partner_name: 'Aceros Mixtos SAS',
+      supplier_vat: '901.777.666-2',
+      date: '2026-12-09',
+      journal_code: 'CSH1',
+      payment_mode: 'company_account',
+      price_unit: 200000,
+      total_amount: 200000,
+      items: [
+        { description: 'Lámina Especial Mixta', quantity: 1.5, price_unit: 100000, tax_rate: 19, tax_amount: 28500, subtotal: 150000, total: 178500 },
+        { description: 'Flete Exento Temporal', quantity: 1, price_unit: 21500, tax_rate: 0, tax_amount: 0, subtotal: 21500, total: 21500 }
+      ]
+    });
+    assert.equal(created.status, 200);
+    const exp = created.json.expense;
+    assert.equal(exp.untaxed_amount, 171500);
+    assert.equal(exp.tax_amount, 28500);
+    assert.equal(exp.total_amount, 200000);
+
+    // Saldo CSH1 debe haber descontado exactamente 200.000
+    const cshAfterCreate = created.json.state.accounting.journals.find((j) => j.code === 'CSH1').balance;
+    assert.equal(cshAfterCreate, csh0 - 200000, 'CSH1 debe descontar exactamente $200.000 al crear el gasto');
+
+    // 2. Editar borrador: cambiar cuenta CSH1 -> NEQ, quitar ítem 2 (Flete Exento Temporal) y cambiar monto a $357.000 (3 * 100.000 + 19%)
+    const edited = await req('/api/expenses', 'POST', {
+      id: exp.id,
+      name: exp.name,
+      partner_id: exp.partner_id,
+      partner_name: exp.partner_name,
+      supplier_vat: exp.supplier_vat,
+      date: exp.date,
+      journal_code: 'NEQ',
+      payment_mode: 'company_account',
+      price_unit: 357000,
+      total_amount: 357000,
+      items: [
+        { description: 'Lámina Especial Mixta', quantity: 3, price_unit: 100000, tax_rate: 19, tax_amount: 57000, subtotal: 300000, total: 357000 }
+      ]
+    });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.json.expense.total_amount, 357000);
+    assert.equal(edited.json.expense.journal_code, 'NEQ');
+
+    // CSH1 debe restaurarse a csh0 y NEQ debe descontar exactamente 357.000
+    const cshAfterEdit = edited.json.state.accounting.journals.find((j) => j.code === 'CSH1').balance;
+    const neqAfterEdit = edited.json.state.accounting.journals.find((j) => j.code === 'NEQ').balance;
+    assert.equal(cshAfterEdit, csh0, 'Al cambiar cuenta CSH1 -> NEQ, CSH1 debe restaurar su saldo original');
+    assert.equal(neqAfterEdit, neq0 - 357000, 'NEQ debe reflejar el nuevo monto actualizado de $357.000');
+
+    // El insumo quitado ("Flete Exento Temporal") debe limpiarse del inventario y "Lámina Especial Mixta" actualizarse a 3 unds / $357.000
+    const invAfterEdit = await req('/api/inventory', 'GET');
+    assert.ok(!invAfterEdit.json.products.some((p) => p.name === 'Flete Exento Temporal'), 'Insumo removido al editar borrador debe limpiarse del inventario');
+    const lamina = invAfterEdit.json.products.find((p) => p.name === 'Lámina Especial Mixta');
+    assert.ok(lamina && lamina.qty_available === 3 && lamina.stock_value === 357000, 'Insumo actualizado debe tener 3 unds y valoración $357.000 con IVA');
+
+    // 3. Recorrer el flujo completo (Enviar -> Aprobar -> Contabilizar -> Pagar) y verificar CERO DOBLE DESCUENTO en NEQ
+    await req(`/api/expenses/${exp.id}/action`, 'POST', { action: 'submit' });
+    await req(`/api/expenses/${exp.id}/action`, 'POST', { action: 'approve' });
+    await req(`/api/expenses/${exp.id}/action`, 'POST', { action: 'post' });
+    const paidRes = await req(`/api/expenses/${exp.id}/action`, 'POST', { action: 'pay', journal_code: 'NEQ' });
+    assert.equal(paidRes.status, 200);
+    assert.equal(paidRes.json.expense.state, 'paid');
+
+    const neqAfterWorkflow = paidRes.json.state.accounting.journals.find((j) => j.code === 'NEQ').balance;
+    assert.equal(neqAfterWorkflow, neq0 - 357000, 'Completar flujo hasta Pagado NO debe descontar doble en NEQ');
+
+    // 4. Eliminar el gasto y comprobar que NEQ regresa exactamente a neq0
+    const delRes = await req(`/api/expenses/${exp.id}`, 'DELETE');
+    assert.equal(delRes.status, 200);
+    const neqAfterDel = delRes.json.state.accounting.journals.find((j) => j.code === 'NEQ').balance;
+    assert.equal(neqAfterDel, neq0, 'Eliminar gasto debe revertir exactamente el pago y restaurar NEQ');
+
+    // 5. Contratos Frontend: sin mutación de existing al adjuntar foto o elegir proveedor + búsqueda ampliada
+    const expJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '05-expenses.js'), 'utf8');
+    assert.ok(expJs.includes('let currentReceiptImage = existing.receipt_image'), 'Debe usar currentReceiptImage sin mutar existing');
+    assert.ok(!expJs.includes('existing.receipt_image = imgSrc'), 'No debe mutar existing.receipt_image en sitio');
+    assert.ok(expJs.includes('(e.partner_name || \'\').toLowerCase().includes(q)'), 'Buscador de gastos debe filtrar por proveedor');
+    assert.ok(expJs.includes('(e.receipt_ref || \'\').toLowerCase().includes(q)'), 'Buscador de gastos debe filtrar por N° Factura');
+    assert.ok(expJs.includes('Array.isArray(e.items) && e.items.some('), 'Buscador de gastos debe filtrar por insumos');
+  });
 });
 

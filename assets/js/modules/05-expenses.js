@@ -36,8 +36,12 @@
         (e) =>
           (e.name || '').toLowerCase().includes(q) ||
           (e.reference || '').toLowerCase().includes(q) ||
+          (e.partner_name || '').toLowerCase().includes(q) ||
+          (e.supplier_vat || '').toLowerCase().includes(q) ||
+          (e.receipt_ref || '').toLowerCase().includes(q) ||
           (e.employee_name || '').toLowerCase().includes(q) ||
-          (e.product_name || '').toLowerCase().includes(q)
+          (e.product_name || '').toLowerCase().includes(q) ||
+          (Array.isArray(e.items) && e.items.some((it) => (it.description || it.name || '').toLowerCase().includes(q)))
       );
     }
     return list;
@@ -449,6 +453,8 @@
     let expenseItems = (Array.isArray(existing.items) && existing.items.length > 0 ? [...existing.items] : (recoveredItems && recoveredItems.length > 0 ? recoveredItems : (draft && Array.isArray(draft.items) && draft.items.length > 0 ? [...draft.items] : [{ description: existing.name || '', quantity: existing.quantity || 1, price_unit: existing.price_unit || existing.total_amount || 0, total: existing.total_amount || 0 }]))).map(normalizeExpenseItem);
 
     let literalTotals = draft && draft.literal_totals ? { ...draft.literal_totals } : null;
+    let currentReceiptImage = existing.receipt_image || '';
+    let currentScannedByAi = Boolean(existing.scanned_by_ai);
     const round2c = (n) => Math.round(Number(n || 0) * 100) / 100;
     const renderExpenseSummary = () => {
       const box = document.getElementById('expenseItemsSummary');
@@ -579,9 +585,6 @@
             if (partnerNameInputEl) partnerNameInputEl.value = p.name;
             const vatInput = document.getElementById('fExpPartnerVat');
             if (vatInput) vatInput.value = p.vat || '';
-            existing.partner_id = p.id;
-            existing.partner_name = p.name;
-            existing.supplier_vat = p.vat || '';
           }
           supplierDropdown.style.display = 'none';
         });
@@ -603,9 +606,6 @@
               if (partnerIdInput) partnerIdInput.value = String(created.id);
               if (partnerNameInputEl) partnerNameInputEl.value = created.name;
               if (vatInput && created.vat) vatInput.value = created.vat;
-              existing.partner_id = created.id;
-              existing.partner_name = created.name;
-              existing.supplier_vat = created.vat || currentVat;
               showToast(`Proveedor "${created.name}" creado y seleccionado.`);
             }
           } catch (err) {
@@ -637,7 +637,7 @@
     }
 
     const updateReceiptAttachmentPreview = (imgSrc) => {
-      existing.receipt_image = imgSrc;
+      currentReceiptImage = imgSrc;
       const wrap = document.getElementById('formReceiptPreviewWrap');
       if (wrap) {
         wrap.innerHTML = `<div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;"><img src="${imgSrc}" class="o_expense_receipt_preview" alt="Comprobante factura" onclick="openImageLightbox(this.src, 'Comprobante de Factura')" title="Clic para ver tamaño grande" /><div style="display: flex; flex-direction: column; gap: 6px;"><span class="o_badge o_badge_success" style="align-self: flex-start;">✓ Foto de Factura Adjuntada</span><span style="font-size: 0.82rem; color: var(--o-muted);">Se guardará como archivo adjunto y quedará registrada en el Chatter al guardar el gasto.</span><div style="display: flex; gap: 8px; flex-wrap: wrap;"><button type="button" class="btn btn-sm btn-secondary" onclick="openImageLightbox(document.querySelector('#formReceiptPreviewWrap img')?.src, 'Comprobante de Factura')">Ver Tamaño Completo</button><a href="${imgSrc}" download="Factura_Adjunta.jpg" class="btn btn-sm btn-secondary" style="text-decoration: none;">Descargar Adjunto</a></div></div></div>`;
@@ -652,24 +652,16 @@
           if (pSel) pSel.value = String(matched.id);
           document.getElementById('fExpPartnerName').value = matched.name;
           document.getElementById('fExpPartnerVat').value = matched.vat || '';
-          existing.partner_id = matched.id;
-          existing.partner_name = matched.name;
-          existing.supplier_vat = matched.vat || '';
         } else if (scannedData.supplier_name) {
           const pSel = document.getElementById('fExpPartner');
           if (pSel) pSel.value = '';
           document.getElementById('fExpPartnerName').value = scannedData.supplier_name;
-          existing.partner_name = scannedData.supplier_name;
-          if (scannedData.supplier_vat) {
-            document.getElementById('fExpPartnerVat').value = scannedData.supplier_vat;
-            existing.supplier_vat = scannedData.supplier_vat;
-          }
+          if (scannedData.supplier_vat) document.getElementById('fExpPartnerVat').value = scannedData.supplier_vat;
         }
         if (scannedData.supplier_vat && !matched) {
           document.getElementById('fExpPartnerVat').value = scannedData.supplier_vat;
-          existing.supplier_vat = scannedData.supplier_vat;
         }
-        existing.scanned_by_ai = true;
+        currentScannedByAi = true;
         const receiptRow = document.getElementById('fExpReceiptRow');
         if (receiptRow) receiptRow.style.display = '';
         if (scannedData.reference) document.getElementById('fExpReceipt').value = scannedData.reference;
@@ -846,7 +838,7 @@
             supplier_vat: suppVatInput || existing.supplier_vat || '',
             date: document.getElementById('fExpDate').value,
             receipt_ref: document.getElementById('fExpReceipt').value.trim(),
-            scanned_by_ai: Boolean(existing.scanned_by_ai),
+            scanned_by_ai: currentScannedByAi,
             quantity: 1,
             price_unit: totalAmount,
             tax_rate: 0,
@@ -857,7 +849,7 @@
             journal_code: document.getElementById('fExpJournal') ? document.getElementById('fExpJournal').value : (existing.journal_code || 'CSH1'),
             payment_mode: (document.getElementById('fExpPayMode') && document.getElementById('fExpPayMode').value) || existing.payment_mode || 'company_account',
             notes: document.getElementById('fExpNotes').value.trim(),
-            receipt_image: existing.receipt_image || '',
+            receipt_image: currentReceiptImage,
             items: cleanItems.length > 0 ? cleanItems : [{ id: 1, description: name, quantity: 1, price_unit: totalAmount, tax_rate: 0, tax_amount: 0, subtotal: totalAmount, total: totalAmount }]
           };
 

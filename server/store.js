@@ -2110,6 +2110,7 @@ class ERPStore {
         (name && name !== existing.name) ||
         (payload.date && payload.date !== existing.date) ||
         (payload.receipt_ref && payload.receipt_ref !== existing.receipt_ref) ||
+        (String(updated.journal_code || '') !== String(existing.journal_code || '')) ||
         (payload.notes !== undefined && String(payload.notes).trim() !== String(existing.notes || '').trim()) ||
         Math.abs(totalAmount - Number(existing.total_amount || 0)) > 0.01;
 
@@ -2136,11 +2137,31 @@ class ERPStore {
         });
       }
       const oldExpense = { ...existing };
+      const oldProdIds = new Set((existing.items || []).map((it) => Number(it.product_id || 0)).filter(Boolean));
       this.data.expenses[idx] = updated;
       const touchedProducts = this.syncExpenseToInventory(updated) || [];
 
-      // Mantener sincronizada la factura de proveedor asociada con cada insumo individual (sin resumir)
+      // Limpiar insumos huérfanos si al editar el borrador se quitó un insumo que no tiene más movimientos
+      if (oldProdIds.size > 0 && Array.isArray(this.data.products)) {
+        const newProdIds = new Set((updated.items || []).map((it) => Number(it.product_id || 0)).filter(Boolean));
+        for (const oldPid of oldProdIds) {
+          if (newProdIds.has(oldPid)) continue;
+          const prod = this.data.products.find((p) => Number(p.id) === oldPid);
+          if (!prod || !isInsumoProduct(prod)) continue;
+          const hasMoves = (this.data.inventory_moves || []).some((m) => Number(m.product_id) === oldPid && m.state !== 'cancel');
+          const hasExpRef = (this.data.expenses || []).some((e) => Number(e.product_id) === oldPid || (Array.isArray(e.items) && e.items.some((it) => Number(it.product_id) === oldPid)));
+          if (!hasMoves && !hasExpRef && Number(prod.qty_available || 0) <= 0) {
+            this.data.products = this.data.products.filter((p) => Number(p.id) !== oldPid);
+            if (this.supabase) {
+              try { await this.supabase.deleteProduct(oldPid); } catch (_) {}
+            }
+          }
+        }
+      }
+
+      // Mantener sincronizada la factura de proveedor asociada, su pago y el saldo del diario
       let linkedVendorBill = null;
+      let updatedBillPayment = null;
       const linkedBillId = updated.bill_id || updated.move_id;
       if (linkedBillId && this.data.accounting && Array.isArray(this.data.accounting.moves)) {
         linkedVendorBill = this.data.accounting.moves.find((m) => Number(m.id) === Number(linkedBillId));
@@ -2169,6 +2190,44 @@ class ERPStore {
             tax_amount: it.tax_amount,
             total: it.total
           }));
+          linkedVendorBill.journal_items = [
+            { account_code: '519530', account_name: 'Gastos de Tecnología, Licencias y Suministros', label: 'Compras / Gastos', debit: updated.untaxed_amount, credit: 0 },
+            ...(updated.tax_amount > 0 ? [{ account_code: '240802', account_name: 'IVA Descontable en Compras y Gastos (19%)', label: 'IVA Descontable', debit: updated.tax_amount, credit: 0 }] : []),
+            { account_code: '220505', account_name: 'Proveedores Nacionales (Cuentas por Pagar)', label: updated.partner_name || 'Proveedor General', debit: 0, credit: updated.total_amount }
+          ];
+
+          // Sincronizar pago de la factura y saldo del diario contable al editar el borrador del gasto
+          const billPayment = (this.data.accounting.payments || []).find(
+            (p) => Number(p.move_id) === Number(linkedVendorBill.id) && p.state !== 'cancel'
+          );
+          if (billPayment) {
+            const oldAmt = Number(billPayment.amount || 0);
+            const oldJournal = billPayment.journal_code || 'CSH1';
+            const newJournal = updated.journal_code || oldJournal;
+            if (Math.abs(oldAmt - updated.total_amount) > 0.001 || oldJournal !== newJournal || billPayment.partner_name !== updated.partner_name || billPayment.date !== updated.date) {
+              this.adjustJournalBalance(oldJournal, oldAmt);
+              const jObj = (this.data.accounting.journals || []).find((j) => j.code === newJournal);
+              billPayment.amount = updated.total_amount;
+              billPayment.journal_code = newJournal;
+              billPayment.journal_name = jObj ? jObj.name : (newJournal === 'CSH1' ? 'Caja General Efectivo' : 'Banco Bancolombia Cta Cte');
+              billPayment.partner_id = updated.partner_id;
+              billPayment.partner_name = updated.partner_name;
+              billPayment.date = updated.date;
+              this.adjustJournalBalance(newJournal, -updated.total_amount);
+              if (Array.isArray(linkedVendorBill.payments_history)) {
+                const ph = linkedVendorBill.payments_history.find((h) => Number(h.id) === Number(billPayment.id) || Number(h.payment_id) === Number(billPayment.id));
+                if (ph) {
+                  ph.amount = updated.total_amount;
+                  ph.journal_code = newJournal;
+                  ph.journal_name = billPayment.journal_name;
+                  ph.date = updated.date;
+                }
+              }
+              linkedVendorBill.last_payment_amount = updated.total_amount;
+              linkedVendorBill.last_payment_date = updated.date;
+              updatedBillPayment = billPayment;
+            }
+          }
         }
       }
 
@@ -2180,6 +2239,9 @@ class ERPStore {
           }
           if (linkedVendorBill) {
             await this.supabase.saveAccountMove(linkedVendorBill);
+          }
+          if (updatedBillPayment) {
+            await this.supabase.savePayment(updatedBillPayment);
           }
           await this.supabase.saveExpense(updated);
         } catch (err) {
@@ -2538,39 +2600,55 @@ class ERPStore {
       if (!exp.move_id) {
         await this.transitionExpense(id, 'post');
       }
-      const paySeq = this.nextSeq('payment');
-      const payId = this.data.accounting.payments.reduce((m, p) => Math.max(m, Number(p.id)), 0) + 1;
-      const payName = `PAY/2026/${this.padSeq(paySeq, 4)}`;
-      const jCode = extra.journal_code || 'BNK1';
-      const payment = {
-        id: payId,
-        name: payName,
-        payment_type: 'outbound',
-        partner_id: exp.partner_id || null,
-        partner_name: `${exp.employee_name} (Reembolso ${exp.reference})`,
-        amount: exp.total_amount,
-        date: todayStr(),
-        journal_code: jCode,
-        journal_name: jCode === 'CSH1' ? 'Caja General Efectivo' : 'Banco Bancolombia Cta Cte',
-        ref: exp.reference,
-        move_id: exp.move_id,
-        state: 'posted'
-      };
-      this.data.accounting.payments.unshift(payment);
-      this.adjustJournalBalance(jCode, -exp.total_amount);
+      // Evitar doble descuento en Caja/Banco si la factura de proveedor vinculada (BILL) ya fue pagada automáticamente
+      const existingBillPayment = exp.bill_id
+        ? (this.data.accounting.payments || []).find((p) => Number(p.move_id) === Number(exp.bill_id) && p.state !== 'cancel')
+        : null;
       const linkedMove = this.data.accounting.moves.find((m) => Number(m.id) === Number(exp.move_id));
       if (linkedMove) {
         linkedMove.payment_state = 'paid';
         linkedMove.amount_residual = 0;
       }
-      exp.payment_id = payment.id;
-      exp.state = 'paid';
-      exp.chatter.push({
-        id: this.nextChatterId(),
-        author: this.getActiveAuthor(),
-        date: this.formatNowShort(),
-        text: `Reembolso pagado mediante comprobante ${payName}.`
-      });
+      if (existingBillPayment) {
+        exp.payment_id = existingBillPayment.id;
+        exp.state = 'paid';
+        exp.chatter.push({
+          id: this.nextChatterId(),
+          author: this.getActiveAuthor(),
+          date: this.formatNowShort(),
+          text: `Pago confirmado con comprobante existente ${existingBillPayment.name} (${existingBillPayment.journal_name}) sin duplicar egreso.`
+        });
+      } else {
+        const paySeq = this.nextSeq('payment');
+        const payId = this.data.accounting.payments.reduce((m, p) => Math.max(m, Number(p.id)), 0) + 1;
+        const payName = `PAY/2026/${this.padSeq(paySeq, 4)}`;
+        const jCode = extra.journal_code || exp.journal_code || 'BNK1';
+        const jObj = (this.data.accounting.journals || []).find((j) => j.code === jCode);
+        const payment = {
+          id: payId,
+          name: payName,
+          payment_type: 'outbound',
+          partner_id: exp.partner_id || null,
+          partner_name: `${exp.employee_name} (Reembolso ${exp.reference})`,
+          amount: exp.total_amount,
+          date: todayStr(),
+          journal_code: jCode,
+          journal_name: jObj ? jObj.name : (jCode === 'CSH1' ? 'Caja General Efectivo' : 'Banco Bancolombia Cta Cte'),
+          ref: exp.reference,
+          move_id: exp.move_id,
+          state: 'posted'
+        };
+        this.data.accounting.payments.unshift(payment);
+        this.adjustJournalBalance(jCode, -exp.total_amount);
+        exp.payment_id = payment.id;
+        exp.state = 'paid';
+        exp.chatter.push({
+          id: this.nextChatterId(),
+          author: this.getActiveAuthor(),
+          date: this.formatNowShort(),
+          text: `Reembolso pagado mediante comprobante ${payName}.`
+        });
+      }
     } else if (action === 'refuse') {
       exp.state = 'refused';
       exp.refuse_reason = String(extra.reason || 'Rechazado por políticas de gasto').trim();
