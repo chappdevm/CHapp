@@ -3360,5 +3360,100 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     assert.ok(accDashJs.includes('function paymentStateBadge(st, moveState, residual)'), 'paymentStateBadge debe aceptar residual');
     assert.ok(accFormJs.includes('paymentStateBadge(existing.payment_state, existing.state, calcResidual)'), 'Formulario contable debe pasar calcResidual al badge');
   });
+
+  it('QA Gastos: bloquear edición de gasto pagado, validar cantidad <= 0 por ítem, flujo estricto en UI/API, borrado en cascada, permisos cámara en español y fallback 3.8 -> 3.4', async () => {
+    // 1. Cantidad 0 o negativa dentro de un ítem debe ser rechazada con "mayor a 0" aunque otro ítem sea positivo
+    const badItemZero = await req('/api/expenses', 'POST', {
+      name: 'Gasto con ítem en cero',
+      partner_name: 'Proveedor Validación',
+      quantity: 1,
+      price_unit: 10000,
+      total_amount: 10000,
+      items: [
+        { description: 'Insumo OK', quantity: 2, price_unit: 5000, tax_rate: 0, total: 10000 },
+        { description: 'Insumo Cero', quantity: 0, price_unit: 5000, tax_rate: 0, total: 0 }
+      ]
+    });
+    assert.equal(badItemZero.status, 400);
+    assert.match(badItemZero.json.error, /mayor a 0/i);
+
+    const badItemNeg = await req('/api/expenses', 'POST', {
+      name: 'Gasto con ítem negativo',
+      partner_name: 'Proveedor Validación',
+      quantity: 1,
+      price_unit: 10000,
+      total_amount: 10000,
+      items: [
+        { description: 'Insumo Negativo', quantity: -2, price_unit: 5000, tax_rate: 0, total: -10000 }
+      ]
+    });
+    assert.equal(badItemNeg.status, 400);
+    assert.match(badItemNeg.json.error, /mayor a 0/i);
+
+    // 2. Flujo estricto: crear borrador -> bloquear saltarse pasos (aprobar/contabilizar/pagar sin paso previo) -> completar flujo -> bloquear edición en estado pagado
+    const created = await req('/api/expenses', 'POST', {
+      name: 'Gasto Flujo Completo QA',
+      partner_name: 'Ferretería Flujo QA',
+      date: '2026-12-09',
+      journal_code: 'CSH1',
+      payment_mode: 'company_account',
+      price_unit: 50000,
+      total_amount: 50000,
+      items: [{ description: 'Insumo Cascada QA', quantity: 5, price_unit: 10000, tax_rate: 0, subtotal: 50000, total: 50000 }]
+    });
+    assert.equal(created.status, 200);
+    const expId = created.json.expense.id;
+    const billId = created.json.expense.bill_id;
+    assert.ok(billId, 'Debe generar factura de proveedor asociada');
+
+    // Saltarse pasos desde borrador -> error
+    assert.equal((await req(`/api/expenses/${expId}/action`, 'POST', { action: 'approve' })).status, 400);
+    assert.equal((await req(`/api/expenses/${expId}/action`, 'POST', { action: 'post' })).status, 400);
+    assert.equal((await req(`/api/expenses/${expId}/action`, 'POST', { action: 'pay' })).status, 400);
+
+    // Paso 1: Enviar
+    assert.equal((await req(`/api/expenses/${expId}/action`, 'POST', { action: 'submit' })).json.expense.state, 'submitted');
+    // Saltarse aprobar -> error
+    assert.equal((await req(`/api/expenses/${expId}/action`, 'POST', { action: 'post' })).status, 400);
+
+    // Paso 2: Aprobar
+    assert.equal((await req(`/api/expenses/${expId}/action`, 'POST', { action: 'approve' })).json.expense.state, 'approved');
+    // Saltarse contabilizar -> error
+    assert.equal((await req(`/api/expenses/${expId}/action`, 'POST', { action: 'pay' })).status, 400);
+
+    // Paso 3: Contabilizar -> Paso 4: Pagar
+    assert.equal((await req(`/api/expenses/${expId}/action`, 'POST', { action: 'post' })).json.expense.state, 'posted');
+    assert.equal((await req(`/api/expenses/${expId}/action`, 'POST', { action: 'pay', journal_code: 'CSH1' })).json.expense.state, 'paid');
+
+    // 3. Intentar editar gasto ya pagado -> BLOQUEADO (HTTP 400)
+    const editPaidRes = await req('/api/expenses', 'POST', {
+      id: expId,
+      name: 'Intento editar pagado',
+      price_unit: 60000,
+      total_amount: 60000,
+      items: [{ description: 'Insumo Cascada QA', quantity: 6, price_unit: 10000, tax_rate: 0, subtotal: 60000, total: 60000 }]
+    });
+    assert.equal(editPaidRes.status, 400, 'Editar gasto ya pagado debe devolver HTTP 400');
+    assert.match(editPaidRes.json.error, /ya está Pagado/i);
+
+    // 4. Eliminar gasto -> borrado en cascada de factura asociada y limpieza de insumo huérfano en inventario
+    const delRes = await req(`/api/expenses/${expId}`, 'DELETE');
+    assert.equal(delRes.status, 200);
+    assert.ok(!delRes.json.state.accounting.moves.some((m) => Number(m.id) === Number(billId)), 'Eliminar gasto debe eliminar su factura de proveedor asociada');
+    const invAfterDel = await req('/api/inventory', 'GET');
+    assert.ok(!invAfterDel.json.products.some((p) => p.name === 'Insumo Cascada QA'), 'Eliminar gasto único debe limpiar el insumo huérfano en inventario');
+
+    // 5. Contratos Frontend y Gemini OCR fallback 3.8 -> 3.4 + cámara en español
+    const stateJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '01-state-utils.js'), 'utf8');
+    const camJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '02-theme-camera.js'), 'utf8');
+    const expJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '05-expenses.js'), 'utf8');
+    const geminiJs = origReadFileSync(path.join(__dirname, '..', 'server', 'gemini.js'), 'utf8');
+
+    assert.ok(stateJs.includes('function renderExpenseWorkflowButtonsHtml') && stateJs.includes('wireExpenseWorkflowAndLock'), 'Debe incluir botones de flujo y bloqueo solo lectura para gasto pagado');
+    assert.ok(expJs.includes("La cantidad debe ser mayor a 0."), 'Frontend gastos debe validar cantidad <= 0 por ítem');
+    assert.ok(camJs.includes('Permiso de cámara denegado'), 'Cámara debe mostrar mensaje claro en español para permisos denegados');
+    assert.ok(geminiJs.includes('gemini-3.8-flash') && geminiJs.includes('gemini-3.4-flash'), 'gemini.js debe incluir fallback 3.8 -> 3.4');
+    assert.ok(!geminiJs.includes('${lastMsg}'), 'gemini.js no debe exponer errores crudos de API al usuario');
+  });
 });
 

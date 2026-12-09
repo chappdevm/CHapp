@@ -520,7 +520,17 @@
         btnStart.textContent = 'Detener Cámara';
         await video.play();
       } catch (err) {
-        showToast('No se pudo acceder a la cámara: ' + err.message + '. Puedes usar el botón "Subir Foto"', true);
+        const errName = String((err && err.name) || '');
+        const errMsg = String((err && err.message) || '');
+        let friendlyMsg = 'No se pudo acceder a la cámara. Puedes usar el botón "Subir Foto" para cargar la factura.';
+        if (/NotAllowedError|PermissionDeniedError/i.test(errName) || /denied|permission/i.test(errMsg)) {
+          friendlyMsg = 'Permiso de cámara denegado. Habilita el acceso a la cámara en los ajustes de tu navegador/celular o usa el botón "Subir Foto".';
+        } else if (/NotFoundError|DevicesNotFoundError/i.test(errName)) {
+          friendlyMsg = 'No se encontró ninguna cámara en este dispositivo. Puedes usar el botón "Subir Foto".';
+        } else if (/NotReadableError|TrackStartError/i.test(errName)) {
+          friendlyMsg = 'La cámara está siendo usada por otra aplicación. Ciérrala o usa el botón "Subir Foto".';
+        }
+        showToast(friendlyMsg, true);
       }
     };
 

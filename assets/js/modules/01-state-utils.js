@@ -500,3 +500,45 @@
     return matches;
   }
 
+  function renderExpenseWorkflowButtonsHtml(existing, isNew) {
+    if (isNew || !existing) return '';
+    const st = existing.state || 'draft';
+    if (st === 'draft') return `<button type="button" class="btn btn-action" data-exp-action="submit">Enviar</button>`;
+    if (st === 'submitted') return `<button type="button" class="btn btn-action" data-exp-action="approve">Aprobar</button>`;
+    if (st === 'approved') return `<button type="button" class="btn btn-action" data-exp-action="post">Contabilizar Asiento</button>`;
+    if (st === 'posted') return `<button type="button" class="btn btn-action" data-exp-action="pay">Pagar</button>`;
+    if (st === 'paid') return `<span class="o_badge o_badge_success" style="padding: 0.35rem 0.7rem; font-size: 0.82rem;">Pagado · Solo Lectura</span>`;
+    return '';
+  }
+
+  function renderExpenseStagesHtml(existing, isNew, stages) {
+    if (isNew || !existing) return '';
+    const st = existing.state || 'draft';
+    return `<div class="o_statusbar_status">${(stages || []).map((s) => `<span class="o_arrow_button ${st === s.id ? 'is-current' : ''}">${esc(s.label)}</span>`).join('')}</div>`;
+  }
+
+  function wireExpenseWorkflowAndLock(container, existing, isNew) {
+    if (!container || isNew || !existing) return;
+    container.querySelectorAll('[data-exp-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        withActionLock(btn, async () => {
+          const action = btn.getAttribute('data-exp-action');
+          const journalCode = (document.getElementById('fExpJournal') && document.getElementById('fExpJournal').value) || existing.journal_code || 'CSH1';
+          await apiCall(`/api/expenses/${existing.id}/action`, 'POST', { action, journal_code: journalCode });
+          showToast('Estado del gasto actualizado.');
+          renderModuleWorkspace();
+        }).catch((err) => showToast(err.message, true));
+      });
+    });
+
+    if (existing.state === 'paid') {
+      const form = container.querySelector('#expenseForm');
+      if (form) {
+        form.querySelectorAll('input, select, textarea').forEach((el) => { el.disabled = true; });
+        form.querySelectorAll('#btnAddExpenseItem, #btnFormCameraTrigger, #btnToggleSupplierDropdown, .btn-remove-exp-item').forEach((b) => { b.style.display = 'none'; });
+        const attachInput = form.querySelector('#fExpDirectFileAttach');
+        if (attachInput && typeof attachInput.closest === 'function' && attachInput.closest('label')) attachInput.closest('label').style.display = 'none';
+      }
+    }
+  }
+

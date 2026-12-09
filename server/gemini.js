@@ -159,10 +159,10 @@ Responde EXCLUSIVAMENTE con un JSON válido (sin markdown ni texto adicional) co
 }`;
 
   // Ondas de modelos en paralelo para velocidad extrema y resiliencia ante saturacion (503/429)
-  // Cubre toda la gama desde 3.8, 3.7, 3.6, 3.5, 3-preview, flash-latest y versiones lite
+  // Cubre toda la gama desde 3.8, 3.7, 3.6, 3.5, 3.4, 3-preview, flash-latest y versiones lite
   const MODEL_WAVES = [
-    ['gemini-3.6-flash', 'gemini-3.8-flash'],
-    ['gemini-3.5-flash', 'gemini-3.7-flash'],
+    ['gemini-3.8-flash', 'gemini-3.6-flash'],
+    ['gemini-3.5-flash', 'gemini-3.4-flash', 'gemini-3.7-flash'],
     ['gemini-3-flash-preview', 'gemini-flash-latest'],
     ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']
   ];
@@ -198,8 +198,7 @@ Responde EXCLUSIVAMENTE con un JSON válido (sin markdown ni texto adicional) co
     throw new Error('Los servidores de IA de Gemini están temporalmente saturados por alta demanda. Por favor reintenta en unos instantes o continúa manualmente.');
   }
 
-  const lastMsg = lastErrors.length ? lastErrors[lastErrors.length - 1].message : 'Error desconocido al consultar Gemini.';
-  throw new Error(`No se pudo procesar la factura con la IA de Gemini: ${lastMsg}`);
+  throw new Error('No se pudo analizar la factura automáticamente en este momento. Reintenta con una foto más clara o continúa manualmente.');
 }
 
 function makeGeminiRequest(model, apiKey, prompt, base64Data, mimeType) {

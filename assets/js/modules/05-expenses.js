@@ -251,21 +251,15 @@
         <div class="o_form_sheet_bg">
           <div class="o_form_statusbar" style="justify-content: space-between;">
             <div class="o_statusbar_buttons">
-              <button type="button" class="btn btn-primary" id="btnSaveExpense">Guardar Gasto</button>
-              <button type="button" class="btn btn-action" id="btnFormScanAi" style="background: linear-gradient(135deg, #1e3a8a, #2563eb); color: white; display: inline-flex; align-items: center; gap: 0.4rem;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-                Escanear Factura
-              </button>
-              ${
-                !isNew
-                  ? `<button type="button" class="btn btn-danger" id="btnDeleteFormExpense">Eliminar Gasto</button>`
-                  : ''
-              }
-
+              ${existing.state !== 'paid' ? `<button type="button" class="btn btn-primary" id="btnSaveExpense">Guardar Gasto</button>` : ''}
+              ${existing.state !== 'paid' ? `<button type="button" class="btn btn-action" id="btnFormScanAi" style="background: linear-gradient(135deg, #1e3a8a, #2563eb); color: white; display: inline-flex; align-items: center; gap: 0.4rem;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>Escanear Factura</button>` : ''}
+              ${typeof renderExpenseWorkflowButtonsHtml === 'function' ? renderExpenseWorkflowButtonsHtml(existing, isNew) : ''}
+              ${!isNew ? `<button type="button" class="btn btn-danger" id="btnDeleteFormExpense">Eliminar Gasto</button>` : ''}
             </div>
-            <div style="font-weight: 600; color: var(--o-muted); font-size: 0.9rem; display: flex; align-items: center; gap: 8px;">
+            <div style="font-weight: 600; color: var(--o-muted); font-size: 0.9rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              ${typeof renderExpenseStagesHtml === 'function' ? renderExpenseStagesHtml(existing, isNew, stages) : ''}
               <span>${isNew ? 'Registro de Gasto' : esc(existing.reference)}</span>
-              ${!isNew && existing.move_id ? `<button type="button" class="btn btn-sm btn-secondary" id="btnExpenseBillLink" style="padding: 2px 8px; font-size: 0.8rem;">Ver Factura Proveedor (${esc(existing.bill_name || 'BILL')})</button>` : ''}
+              ${!isNew && (existing.bill_id || existing.move_id) ? `<button type="button" class="btn btn-sm btn-secondary" id="btnExpenseBillLink" style="padding: 2px 8px; font-size: 0.8rem;">Ver Factura Proveedor (${esc(existing.bill_name || 'BILL')})</button>` : ''}
             </div>
           </div>
 
@@ -281,30 +275,10 @@
                 <div class="o_supplier_combobox" id="fExpSupplierCombobox" style="position: relative; width: 100%;">
                   <input type="hidden" id="fExpPartner" value="${esc(existing.partner_id || '')}" />
                   <div style="position: relative; display: flex; align-items: center;">
-                    <input
-                      type="text"
-                      id="fExpPartnerName"
-                      class="o_input"
-                      autocomplete="off"
-                      value="${esc(existing.partner_name || ((state.data.contacts || []).find((c) => Number(c.id) === Number(existing.partner_id)) || {}).name || '')}"
-                      placeholder="Escribe o selecciona un proveedor..."
-                      style="padding-right: 32px; width: 100%;"
-                    />
-                    <button
-                      type="button"
-                      id="btnToggleSupplierDropdown"
-                      tabindex="-1"
-                      title="Mostrar lista de proveedores"
-                      style="position: absolute; right: 6px; background: transparent; border: none; color: var(--o-text-muted); cursor: pointer; padding: 4px; display: inline-flex; align-items: center;"
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                    </button>
+                    <input type="text" id="fExpPartnerName" class="o_input" autocomplete="off" value="${esc(existing.partner_name || ((state.data.contacts || []).find((c) => Number(c.id) === Number(existing.partner_id)) || {}).name || '')}" placeholder="Escribe o selecciona un proveedor..." style="padding-right: 32px; width: 100%;" />
+                    <button type="button" id="btnToggleSupplierDropdown" tabindex="-1" title="Mostrar lista de proveedores" style="position: absolute; right: 6px; background: transparent; border: none; color: var(--o-text-muted); cursor: pointer; padding: 4px; display: inline-flex; align-items: center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
                   </div>
-                  <div
-                    id="fExpSupplierDropdown"
-                    class="o_supplier_dropdown_menu"
-                    style="display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; max-height: 230px; overflow-y: auto; background: var(--o-view-bg, #ffffff); color: var(--o-text-main, #031626); border: 1px solid var(--o-border-color, #c9dbe7); border-radius: 8px; box-shadow: 0 10px 25px rgba(3, 22, 38, 0.18); z-index: 60;"
-                  ></div>
+                  <div id="fExpSupplierDropdown" class="o_supplier_dropdown_menu" style="display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; max-height: 230px; overflow-y: auto; background: var(--o-view-bg, #ffffff); color: var(--o-text-main, #031626); border: 1px solid var(--o-border-color, #c9dbe7); border-radius: 8px; box-shadow: 0 10px 25px rgba(3, 22, 38, 0.18); z-index: 60;"></div>
                 </div>
               </div>
               <div class="o_field_row">
@@ -718,11 +692,12 @@
     };
 
     const expBillBtn = document.getElementById('btnExpenseBillLink');
-    if (expBillBtn && existing.move_id) {
+    if (expBillBtn && (existing.bill_id || existing.move_id)) {
       expBillBtn.addEventListener('click', () => {
-        openApp('accounting', { submenu: 'in_invoice', viewType: 'form', recordId: existing.move_id, returnTo: { app: 'expenses', submenu: state.submenu, viewType: 'form', recordId: existing.id } });
+        openApp('accounting', { submenu: 'in_invoice', viewType: 'form', recordId: existing.bill_id || existing.move_id, returnTo: { app: 'expenses', submenu: state.submenu, viewType: 'form', recordId: existing.id } });
       });
     }
+    if (typeof wireExpenseWorkflowAndLock === 'function') wireExpenseWorkflowAndLock(container, existing, isNew);
 
     const formScanBtn = document.getElementById('btnFormScanAi');
     if (formScanBtn) formScanBtn.addEventListener('click', openCameraForForm);
@@ -778,6 +753,7 @@
     if (saveBtn) {
       saveBtn.addEventListener('click', () => {
         withActionLock(saveBtn, async () => {
+          if (!isNew && existing.state === 'paid') { showToast('No se puede editar un gasto que ya está Pagado.', true); return; }
           if (typeof clearFieldErrors === 'function') clearFieldErrors(document.getElementById('expenseForm'));
           const nameEl = document.getElementById('fExpName');
           const name = nameEl.value.trim();
@@ -785,6 +761,21 @@
             if (typeof markFieldInvalid === 'function') markFieldInvalid(nameEl);
             showToast('La descripción del gasto es obligatoria.', true);
             return;
+          }
+          const domRows = document.querySelectorAll('#expenseItemsTbody tr[data-item-idx]');
+          for (const tr of domRows) {
+            const qtyInp = tr.querySelector('[data-field="quantity"]');
+            const descInp = tr.querySelector('.exp-item-desc');
+            const priceInp = tr.querySelector('[data-field="price_unit"]');
+            const isActiveRow = domRows.length === 1 || (descInp && descInp.value.trim()) || (priceInp && parseMoneyInput(priceInp.value) > 0);
+            if (qtyInp && isActiveRow) {
+              const rawQty = Number(qtyInp.value);
+              if (!Number.isFinite(rawQty) || rawQty <= 0) {
+                if (typeof markFieldInvalid === 'function') markFieldInvalid(qtyInp);
+                showToast('La cantidad debe ser mayor a 0.', true);
+                return;
+              }
+            }
           }
           const totalEl = document.getElementById('fExpTotal');
           const totalAmount = parseMoneyInput(totalEl.value);
@@ -804,7 +795,6 @@
           const prodVal = prodEl && prodEl.value ? prodEl.value : (existing.product_id || null);
           const suppVatInput = document.getElementById('fExpPartnerVat') ? document.getElementById('fExpPartnerVat').value.trim() : '';
 
-          const domRows = document.querySelectorAll('#expenseItemsTbody tr[data-item-idx]');
           if (domRows && domRows.length > 0) {
             domRows.forEach((tr) => {
               const rIdx = Number(tr.getAttribute('data-item-idx'));
@@ -815,7 +805,7 @@
               const taxInp = tr.querySelector('[data-field="tax_rate"]');
               const totInp = tr.querySelector('[data-field="total"]');
               if (descInp) expenseItems[rIdx].description = descInp.value.trim();
-              if (qtyInp) expenseItems[rIdx].quantity = Number(qtyInp.value || 1);
+              if (qtyInp) expenseItems[rIdx].quantity = Number(qtyInp.value || 0);
               if (priceInp) expenseItems[rIdx].price_unit = parseMoneyInput(priceInp.value);
               if (taxInp) expenseItems[rIdx].tax_rate = Number(taxInp.value || 0);
               if (totInp) expenseItems[rIdx].total = parseMoneyInput(totInp.value);

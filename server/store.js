@@ -1203,6 +1203,9 @@ class ERPStore {
         } else if (stock.lastPriceUnit > 0) {
           p.standard_price = round2(stock.lastPriceUnit);
         }
+      } else if (isInsumoProduct(p)) {
+        p.qty_available = 0;
+        p.stock_value = 0;
       } else {
         p.qty_available = Number(p.qty_available || 0);
         p.stock_value = round2((p.qty_available || 0) * (p.standard_price || 0));
@@ -1973,7 +1976,11 @@ class ERPStore {
     const hasItemTax = Boolean(rawItems) && rawItems.some((it) => it.tax_rate !== undefined || it.tax_amount !== undefined || it.total !== undefined);
     if (rawItems) {
       items = rawItems.map((it, idx) => {
-        const q = Math.max(0.001, Number(it.quantity ?? 1) || 1);
+        const rawQ = it.quantity !== undefined && it.quantity !== null && it.quantity !== '' ? Number(it.quantity) : 1;
+        if (!Number.isFinite(rawQ) || rawQ <= 0) {
+          throw new Error('La cantidad debe ser mayor a 0.');
+        }
+        const q = rawQ;
         const p = Math.max(0, Number(it.price_unit ?? 0) || 0);
         const rawSub = it.subtotal !== undefined && it.subtotal !== null ? Number(it.subtotal) : q * p;
         const sub = round2(rawSub > 0 ? rawSub : q * p);
@@ -2056,6 +2063,9 @@ class ERPStore {
       const idx = this.data.expenses.findIndex((e) => Number(e.id) === Number(payload.id));
       if (idx === -1) throw new Error('Gasto no encontrado.');
       const existing = this.data.expenses[idx];
+      if (existing.state === 'paid') {
+        throw new Error('No se puede editar un gasto que ya está Pagado.');
+      }
       const updated = {
         ...existing,
         name,
@@ -2314,12 +2324,56 @@ class ERPStore {
     const idx = this.data.expenses.findIndex((e) => Number(e.id) === Number(id));
     if (idx === -1) throw new Error(`Gasto #${id} no encontrado.`);
     const [removed] = this.data.expenses.splice(idx, 1);
+
+    const linkedMoveIds = Array.from(new Set([removed.bill_id, removed.move_id].filter((v) => v !== null && v !== undefined && Number(v) > 0).map(Number)));
+    const touchedProdIds = new Set();
+    if (removed.product_id) touchedProdIds.add(Number(removed.product_id));
+    if (Array.isArray(removed.items)) {
+      removed.items.forEach((it) => { if (it && it.product_id) touchedProdIds.add(Number(it.product_id)); });
+    }
     if (Array.isArray(this.data.inventory_moves)) {
+      this.data.inventory_moves.forEach((m) => {
+        const isExpMove = m.origin_type === 'expense' && Number(m.origin_id) === Number(id);
+        const isBillMove = m.origin_type === 'bill' && linkedMoveIds.includes(Number(m.origin_id));
+        if ((isExpMove || isBillMove) && m.product_id) {
+          touchedProdIds.add(Number(m.product_id));
+        }
+      });
       this.data.inventory_moves = this.data.inventory_moves.filter(
         (m) => !(m.origin_type === 'expense' && Number(m.origin_id) === Number(id))
       );
-      this.recomputeInventoryStock();
     }
+
+    // Limpieza en cascada de la factura de proveedor / asiento asociado al gasto
+    for (const mid of linkedMoveIds) {
+      const linkedMove = (this.data.accounting && this.data.accounting.moves || []).find((m) => Number(m.id) === mid);
+      if (linkedMove) {
+        try {
+          await this.deleteAccountMove(mid);
+        } catch (err) {
+          console.warn('[deleteExpense] No se pudo eliminar factura asociada #' + mid + ':', err.message);
+        }
+      }
+    }
+
+    // Recalcular stock y limpiar insumos huérfanos creados únicamente por este gasto
+    this.recomputeInventoryStock();
+    if (touchedProdIds.size > 0 && Array.isArray(this.data.products)) {
+      for (const pid of touchedProdIds) {
+        const prod = this.data.products.find((p) => Number(p.id) === pid);
+        if (!prod || !isInsumoProduct(prod)) continue;
+        const hasMoves = (this.data.inventory_moves || []).some((m) => Number(m.product_id) === pid && m.state !== 'cancel');
+        const hasExpRef = (this.data.expenses || []).some((e) => Number(e.product_id) === pid || (Array.isArray(e.items) && e.items.some((it) => Number(it.product_id) === pid)));
+        const hasSaleRef = (this.data.sales || []).some((s) => Array.isArray(s.lines) && s.lines.some((l) => Number(l.product_id) === pid));
+        if (!hasMoves && !hasExpRef && !hasSaleRef && Number(prod.qty_available || 0) <= 0) {
+          this.data.products = this.data.products.filter((p) => Number(p.id) !== pid);
+          if (this.supabase) {
+            try { await this.supabase.deleteProduct(pid); } catch (_) {}
+          }
+        }
+      }
+    }
+
     this.save();
     if (this.supabase) {
       await this.supabase.deleteExpense(id);
@@ -2342,8 +2396,8 @@ class ERPStore {
         text: 'Reporte de gasto enviado a aprobación.'
       });
     } else if (action === 'approve') {
-      if (exp.state !== 'submitted' && exp.state !== 'draft') {
-        throw new Error('El gasto debe estar Enviado o en Borrador para aprobarse.');
+      if (exp.state !== 'submitted') {
+        throw new Error('El gasto debe estar Enviado antes de aprobarse.');
       }
       exp.state = 'approved';
       exp.chatter.push({
@@ -2444,12 +2498,7 @@ class ERPStore {
       };
       this.data.accounting.moves.unshift(move);
       exp.move_id = move.id;
-      if (exp.payment_mode === 'company_account') {
-        this.adjustJournalBalance('BNK1', -exp.total_amount);
-        exp.state = 'paid';
-      } else {
-        exp.state = 'posted';
-      }
+      exp.state = 'posted';
       exp.chatter.push({
         id: this.nextChatterId(),
         author: this.getActiveAuthor(),
@@ -2457,7 +2506,7 @@ class ERPStore {
         text: `Asiento contable ${moveName} publicado en Contabilidad.`
       });
     } else if (action === 'pay') {
-      if (exp.state !== 'posted' && exp.state !== 'approved') {
+      if (exp.state !== 'posted') {
         throw new Error('El gasto debe estar Publicado para registrar su reembolso.');
       }
       if (!exp.move_id) {
