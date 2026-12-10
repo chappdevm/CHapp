@@ -3851,6 +3851,24 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     // 6. Bloqueos anti doble clic en modal de factura y acciones de venta
     assert.ok(salesViewsJs.includes('withActionLock(confirmInvBtn'), 'Botón confirmar factura parcial/total debe usar withActionLock');
     assert.ok(salesFormJs.includes('let saleActionInFlight = false;'), 'Acciones de venta (confirm/deliver/create_invoice) deben bloquear disparos concurrentes');
+
+    // 7. Login: Enter con contraseña incorrecta no abre app vacía, barra oculta en login, sin botón de Laura y botón temporal de Administrador
+    const indexHtml = origReadFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    const rawAppJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'app.js'), 'utf8');
+    const themeCamJs = origReadFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '02-theme-camera.js'), 'utf8');
+    assert.ok(indexHtml.includes('id="mainNavbar"'), 'Header debe tener id="mainNavbar" para ocultarse en pantalla de login');
+    assert.ok(rawAppJs.includes("loginViewEl && loginViewEl.style.display !== 'none'"), 'Atajo Enter global no debe ejecutarse estando en pantalla de login');
+    assert.ok(themeCamJs.includes('if (!state.data) {\n      if (typeof openLogin === \'function\') openLogin();') || themeCamJs.includes('if (!state.data) {\r\n      if (typeof openLogin === \'function\') openLogin();'), 'openHomeMenu/openApp deben exigir datos cargados con sesión válida');
+    assert.ok(!authJs.includes('Laura Gómez'), '16-auth.js no debe mostrar botón fallback de Laura Gómez');
+    assert.ok(authJs.includes('Ingresar como Administrador') && authJs.includes('quick_admin: true'), 'Debe mantener botón temporal de Ingresar como Administrador sin contraseña quemada');
+
+    const badPass = await req('/api/auth/login', 'POST', { email: 'chappdevm@gmail.com', password: 'clave_diferente_123' }, { unauth: true });
+    assert.equal(badPass.status, 401);
+    assert.ok(badPass.json.error.includes('Contraseña incorrecta'));
+
+    const quickAdmin = await req('/api/auth/login', 'POST', { user_id: 1, email: 'chappdevm@gmail.com', quick_admin: true }, { unauth: true });
+    assert.equal(quickAdmin.status, 200);
+    assert.ok(quickAdmin.json.token && quickAdmin.json.token.startsWith('chapp_session_'));
   });
 });
 

@@ -23,12 +23,7 @@
         const json = await res.json();
         state.data = json.data;
         updateSystray();
-        const authenticated = typeof isUserAuthenticated === 'function' ? isUserAuthenticated() : true;
-        if (authenticated) {
-          openHomeMenu();
-        } else {
-          openLogin();
-        }
+        openHomeMenu();
       }
     } catch (err) {
       showToast('Error cargando estado del ERP: ' + err.message, true);
@@ -36,32 +31,34 @@
 
     // Top bar events
     document.getElementById('btnHomeMenuToggle').addEventListener('click', () => {
+      if (!state.data) return;
       if (state.currentApp) openHomeMenu();
       else if (APPS[0]) openApp(APPS[0].id);
     });
 
     document.getElementById('navbarBrand').addEventListener('click', (e) => {
       e.preventDefault();
-      if (state.currentApp) openApp(state.currentApp);
+      if (state.data && state.currentApp) openApp(state.currentApp);
     });
 
     document.getElementById('btnThemeToggle').addEventListener('click', async () => {
       const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       applyTheme(next);
+      if (!state.data) return;
       try {
         await apiCall('/api/settings', 'POST', { theme: next });
       } catch (_) {}
     });
 
-    document.getElementById('btnUserSettings').addEventListener('click', () => openApp('settings'));
+    document.getElementById('btnUserSettings').addEventListener('click', () => { if (state.data) openApp('settings'); });
     const navLogout = document.getElementById('btnNavLogout');
     if (navLogout) {
       navLogout.addEventListener('click', () => {
         if (typeof handleLogout === 'function') handleLogout();
       });
     }
-    document.getElementById('btnPendingActivities')?.addEventListener('click', () => openApp('expenses', { submenu: 'to_approve' }));
-    document.getElementById('btnCommandPalette').addEventListener('click', openCommandPalette);
+    document.getElementById('btnPendingActivities')?.addEventListener('click', () => { if (state.data) openApp('expenses', { submenu: 'to_approve' }); });
+    document.getElementById('btnCommandPalette').addEventListener('click', () => { if (state.data) openCommandPalette(); });
 
     // Search inputs
     const homeInput = document.getElementById('homeSearchInput');
@@ -129,6 +126,8 @@
 
     // Global Hotkeys (Ctrl+K, Alt+H, Esc, Arrow keys & Type-to-search on Home Menu)
     document.addEventListener('keydown', (e) => {
+      const loginViewEl = document.getElementById('loginView');
+      if (!state.data || (loginViewEl && loginViewEl.style.display !== 'none')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         openCommandPalette();

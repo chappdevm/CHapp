@@ -51,6 +51,10 @@
 
   // ==================== NAVIGATION & HOME MENU ====================
   function openHomeMenu() {
+    if (!state.data) {
+      if (typeof openLogin === 'function') openLogin();
+      return;
+    }
     state.currentApp = null;
     state.activeRecordId = null;
     state.partnerContextFilter = null;
@@ -60,7 +64,7 @@
     const brand = document.getElementById('navbarBrand');
     const submenus = document.getElementById('navbarSubmenus');
     const loginView = document.getElementById('loginView');
-    const mainNavbar = document.getElementById('mainNavbar');
+    const mainNavbar = document.getElementById('mainNavbar') || document.querySelector('.o_main_navbar');
 
     if (loginView) loginView.style.display = 'none';
     if (mainNavbar) mainNavbar.style.display = 'flex';
@@ -127,6 +131,10 @@
   }
 
   function openApp(appId, opts = {}) {
+    if (!state.data) {
+      if (typeof openLogin === 'function') openLogin();
+      return;
+    }
     const app = APPS.find((a) => a.id === appId);
     if (!app) return openHomeMenu();
 

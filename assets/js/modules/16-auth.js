@@ -27,11 +27,12 @@
 
   function openLogin() {
     const loginView = document.getElementById('loginView');
-    const mainNavbar = document.getElementById('mainNavbar');
+    const mainNavbar = document.getElementById('mainNavbar') || document.querySelector('.o_main_navbar');
     const homeView = document.getElementById('homeMenuView');
     const workspace = document.getElementById('moduleWorkspace');
     const webclient = document.getElementById('webclient');
 
+    state.currentApp = null;
     if (webclient) webclient.classList.remove('o_home_menu_background');
     if (mainNavbar) mainNavbar.style.display = 'none';
     if (homeView) homeView.style.display = 'none';
@@ -47,10 +48,9 @@
     if (!loginView) return;
 
     const users = (state.data?.settings?.users && state.data.settings.users.length > 0)
-      ? state.data.settings.users
+      ? state.data.settings.users.filter((u) => u && u.active !== false)
       : [
-          { id: 1, name: 'Administrador CHapp', email: 'chappdevm@gmail.com', role: 'Administrador General' },
-          { id: 2, name: 'Laura Gómez', email: 'laura.gomez@chapperp.co', role: 'Ejecutiva Comercial' }
+          { id: 1, name: 'Administrador CHapp', email: 'chappdevm@gmail.com', role: 'Administrador General' }
         ];
 
     const activeUser = state.data?.settings?.active_user || users[0];
@@ -251,27 +251,21 @@
           </form>
 
           <!-- Quick Access Divider -->
-          <div class="o_login_divider">o ingresar como</div>
+          <div class="o_login_divider">acceso rápido de pruebas</div>
 
-          <!-- Quick Access User Chips -->
+          <!-- Quick Access Admin Button (temporary while testing before final production lock) -->
           <div class="o_login_quick_users">
-            ${users
-              .slice(0, 2)
-              .map(
-                (u) => `
-                <button
-                  type="button"
-                  class="o_login_quick_btn"
-                  data-user-id="${u.id}"
-                  data-user-email="${esc(u.email)}"
-                  title="Acceder como ${esc(u.name)}"
-                >
-                  <span class="o_login_user_dot"></span>
-                  <span>${esc(u.name.split(' ')[0])}</span>
-                </button>
-              `
-              )
-              .join('')}
+            <button
+              type="button"
+              class="o_login_quick_btn"
+              id="btnQuickAdminLogin"
+              data-user-id="${users[0] ? users[0].id : 1}"
+              data-user-email="${esc(users[0] ? users[0].email : 'chappdevm@gmail.com')}"
+              title="Ingresar como Administrador"
+            >
+              <span class="o_login_user_dot"></span>
+              <span>Ingresar como Administrador</span>
+            </button>
           </div>
 
           <!-- Footer Status -->
@@ -316,18 +310,14 @@
       });
     }
 
-    // Quick user selection (prefills email only; never embeds credentials in client JS)
+    // Quick admin access button (temporary QA mode; uses server-side quick_admin without exposing any password in client JS)
     quickBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
-        const userEmail = btn.getAttribute('data-user-email');
+        const userId = Number(btn.getAttribute('data-user-id')) || 1;
+        const userEmail = btn.getAttribute('data-user-email') || 'chappdevm@gmail.com';
         const emailInput = document.getElementById('loginEmail');
-        const passInputEl = document.getElementById('loginPassword');
         if (emailInput && userEmail) emailInput.value = userEmail;
-        if (passInputEl) {
-          passInputEl.value = '';
-          passInputEl.focus();
-        }
-        showToast('Ingresa tu contraseña para iniciar sesión.');
+        performLogin({ user_id: userId, email: userEmail, quick_admin: true, remember: true });
       });
     });
 
@@ -405,7 +395,7 @@
 
       // Smooth transition to Home Menu
       const loginView = document.getElementById('loginView');
-      const mainNavbar = document.getElementById('mainNavbar');
+      const mainNavbar = document.getElementById('mainNavbar') || document.querySelector('.o_main_navbar');
       if (loginView) loginView.style.display = 'none';
       if (mainNavbar) mainNavbar.style.display = 'flex';
 

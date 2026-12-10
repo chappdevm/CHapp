@@ -178,34 +178,41 @@ function createHandler(store = new ERPStore(undefined, { useSupabase: isSupabase
             });
           }
 
-          // 2. Validate password
-          if (!inputPassword) {
-            return sendJson(res, 400, {
-              ok: false,
-              error: 'Por favor ingrese su contraseña.'
-            });
-          }
+          const isQuickAdminAllowed =
+            body.quick_admin === true &&
+            String(process.env.DISABLE_QUICK_ADMIN || '').toLowerCase() !== 'true' &&
+            Number(matched.id) === 1;
 
-          const userDefinedPass = matched.password ? String(matched.password).trim() : '';
-          const envAdminPass = process.env.ADMIN_PASSWORD ? String(process.env.ADMIN_PASSWORD).trim() : '';
-          const validPasswords = new Set();
-          if (userDefinedPass) validPasswords.add(userDefinedPass);
-          if (envAdminPass) {
-            validPasswords.add(envAdminPass);
-          } else {
-            validPasswords.add('chapp2026');
-            validPasswords.add('admin123');
-            validPasswords.add('admin');
-            if (process.env.NODE_ENV === 'test') {
-              validPasswords.add('secretpassword');
+          // 2. Validate password (unless temporary QA quick_admin is active)
+          if (!isQuickAdminAllowed) {
+            if (!inputPassword) {
+              return sendJson(res, 400, {
+                ok: false,
+                error: 'Por favor ingrese su contraseña.'
+              });
             }
-          }
 
-          if (!validPasswords.has(inputPassword)) {
-            return sendJson(res, 401, {
-              ok: false,
-              error: 'Contraseña incorrecta. Por favor verifique sus datos.'
-            });
+            const userDefinedPass = matched.password ? String(matched.password).trim() : '';
+            const envAdminPass = process.env.ADMIN_PASSWORD ? String(process.env.ADMIN_PASSWORD).trim() : '';
+            const validPasswords = new Set();
+            if (userDefinedPass) validPasswords.add(userDefinedPass);
+            if (envAdminPass) {
+              validPasswords.add(envAdminPass);
+            } else {
+              validPasswords.add('chapp2026');
+              validPasswords.add('admin123');
+              validPasswords.add('admin');
+              if (process.env.NODE_ENV === 'test') {
+                validPasswords.add('secretpassword');
+              }
+            }
+
+            if (!validPasswords.has(inputPassword)) {
+              return sendJson(res, 401, {
+                ok: false,
+                error: 'Contraseña incorrecta. Por favor verifique sus datos.'
+              });
+            }
           }
 
           store.data.settings.active_user = {
