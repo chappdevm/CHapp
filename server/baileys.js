@@ -9,8 +9,10 @@ const {
   deleteWhatsAppSession
 } = require('./supabase');
 
-let makeWASocket, DisconnectReason, useMultiFileAuthState, Browsers;
+let makeWASocket, DisconnectReason, useMultiFileAuthState, Browsers, fetchLatestBaileysVersion;
 let baileysLoadError = null;
+let cachedWaVersion = null;
+let cachedWaVersionAt = 0;
 
 async function loadBaileys() {
   if (makeWASocket && useMultiFileAuthState) {
@@ -22,6 +24,7 @@ async function loadBaileys() {
     DisconnectReason = baileys.DisconnectReason;
     useMultiFileAuthState = baileys.useMultiFileAuthState;
     Browsers = baileys.Browsers;
+    fetchLatestBaileysVersion = baileys.fetchLatestBaileysVersion;
     baileysLoadError = null;
     return true;
   } catch (err1) {
@@ -31,6 +34,7 @@ async function loadBaileys() {
       DisconnectReason = baileys.DisconnectReason;
       useMultiFileAuthState = baileys.useMultiFileAuthState;
       Browsers = baileys.Browsers;
+      fetchLatestBaileysVersion = baileys.fetchLatestBaileysVersion;
       baileysLoadError = null;
       return true;
     } catch (err2) {
@@ -39,6 +43,25 @@ async function loadBaileys() {
       return false;
     }
   }
+}
+
+async function resolveLatestWaVersion() {
+  if (cachedWaVersion && Date.now() - cachedWaVersionAt < 6 * 60 * 60 * 1000) {
+    return cachedWaVersion;
+  }
+  if (typeof fetchLatestBaileysVersion !== 'function') return null;
+  try {
+    const res = await Promise.race([
+      fetchLatestBaileysVersion(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000))
+    ]);
+    if (res && Array.isArray(res.version)) {
+      cachedWaVersion = res.version;
+      cachedWaVersionAt = Date.now();
+      return cachedWaVersion;
+    }
+  } catch (_) {}
+  return cachedWaVersion;
 }
 
 // Intentar carga síncrona inmediata si el entorno lo soporta
@@ -87,6 +110,11 @@ class BaileysManager {
     this.hasSavedSession = false;
     this.manualDisconnect = false;
     this.isStarting = false;
+    this.initPromise = null;
+    this.reconnectAttempts = 0;
+    this.lastDisconnectReason = null;
+    this.lastSendAt = 0;
+    this.minSendIntervalMs = 1500;
     this.reconnectTimeout = null;
     this.saveDebounceTimeout = null;
     this.authDir = this.resolveAuthDir();
@@ -307,6 +335,8 @@ class BaileysManager {
       tieneQr: Boolean(this.qrDataUrl),
       qrDataUrl: this.qrDataUrl,
       baileysAvailable: Boolean(makeWASocket && useMultiFileAuthState),
+      lastDisconnectReason: this.lastDisconnectReason,
+      reconnectAttempts: this.reconnectAttempts,
       loadError: baileysLoadError ? baileysLoadError.message : null
     };
   }
@@ -341,6 +371,9 @@ class BaileysManager {
     if (this.status === 'ESPERANDO_QR' && this.qrDataUrl && this.socket) {
       return this.getStatus();
     }
+    if (this.initPromise) {
+      return this.initPromise;
+    }
 
     this.authDir = this.resolveAuthDir();
 
@@ -364,12 +397,13 @@ class BaileysManager {
     this.isStarting = true;
     this.status = 'CONECTANDO';
 
-    return new Promise(async (resolve) => {
+    this.initPromise = new Promise(async (resolve) => {
       let settled = false;
       const finish = () => {
         if (!settled) {
           settled = true;
           this.isStarting = false;
+          this.initPromise = null;
           resolve(this.getStatus());
         }
       };
@@ -380,11 +414,12 @@ class BaileysManager {
 
       try {
         const { state, saveCreds } = await useMultiFileAuthState(this.authDir);
+        const waVersion = await resolveLatestWaVersion();
 
-        const sock = makeWASocket({
+        const sockConfig = {
           auth: state,
           logger: pino({ level: 'silent' }),
-          browser: Browsers ? Browsers.windows('Desktop') : ['CHapp ERP', 'Desktop', '1.0.0'],
+          browser: Browsers ? Browsers.ubuntu('Chrome') : ['CHapp ERP', 'Chrome', '1.0.0'],
           syncFullHistory: false,
           shouldSyncHistoryMessage: () => false,
           markOnlineOnConnect: false,
@@ -393,7 +428,10 @@ class BaileysManager {
           keepAliveIntervalMs: 25000,
           emitOwnEvents: false,
           retryRequestDelayMs: 250
-        });
+        };
+        if (waVersion) sockConfig.version = waVersion;
+
+        const sock = makeWASocket(sockConfig);
 
         this.socket = sock;
 
@@ -430,6 +468,8 @@ class BaileysManager {
             this.status = 'CONECTADO';
             this.manualDisconnect = false;
             this.hasSavedSession = true;
+            this.reconnectAttempts = 0;
+            this.lastDisconnectReason = null;
             this.qrRaw = null;
             this.qrDataUrl = null;
             const userJid = sock.user?.id || '';
@@ -456,6 +496,7 @@ class BaileysManager {
 
             const isLoggedOut = statusCode === DisconnectReason?.loggedOut || statusCode === 401;
             if (isLoggedOut) {
+              this.lastDisconnectReason = `Sesión cerrada o revocada (código ${statusCode}). Escanee el QR nuevamente.`;
               console.warn(`[Baileys] ⚠️ Sesión revocada desde el teléfono (código ${statusCode}). Limpiando credenciales para generar nuevo QR.`);
               await this.clearSavedSession();
               finish();
@@ -463,15 +504,19 @@ class BaileysManager {
             }
 
             const keepSessionActive = Boolean(this.hasSavedSession || this.connectedNumber);
+            this.lastDisconnectReason = `Conexión interrumpida (código ${statusCode || 'desconocido'}).`;
             console.log(`[Baileys] 🔌 Conexión cerrada (código: ${statusCode}). Mantener sesión activa: ${keepSessionActive}`);
 
             if (keepSessionActive) {
               this.status = 'CONECTANDO';
+              this.reconnectAttempts += 1;
+              const backoffMs = Math.min(30000, 3500 * Math.pow(2, Math.min(this.reconnectAttempts - 1, 3)));
               this.reconnectTimeout = setTimeout(async () => {
                 this.isStarting = false;
+                this.initPromise = null;
                 await this.restoreSessionFromRemote({ forceRemote: true }).catch(() => {});
-                this.init(6000).catch((e) => console.error('[Baileys] Error reintentando conexión:', e));
-              }, 3500);
+                this.init(8000).catch((e) => console.error('[Baileys] Error reintentando conexión:', e));
+              }, backoffMs);
             } else {
               this.status = 'DESCONECTADO';
               finish();
@@ -485,6 +530,7 @@ class BaileysManager {
         finish();
       }
     });
+    return this.initPromise;
   }
 
   async disconnect() {
@@ -534,6 +580,12 @@ class BaileysManager {
       finalFilename += '.pdf';
     }
 
+    // Ritmo moderado entre envíos para reducir riesgo de bloqueo del número
+    const elapsed = Date.now() - this.lastSendAt;
+    if (this.lastSendAt > 0 && elapsed < this.minSendIntervalMs) {
+      await new Promise((r) => setTimeout(r, this.minSendIntervalMs - elapsed));
+    }
+
     try {
       try {
         await this.socket.sendPresenceUpdate('composing', jid);
@@ -545,6 +597,7 @@ class BaileysManager {
         fileName: finalFilename,
         caption: caption || ''
       });
+      this.lastSendAt = Date.now();
 
       try {
         await this.socket.sendPresenceUpdate('paused', jid);

@@ -95,9 +95,19 @@ function createHandler(store = new ERPStore(undefined, { useSupabase: isSupabase
         }
 
         if (method === 'GET' && pathname === '/api/health') {
+          if (
+            process.env.NODE_ENV !== 'test' &&
+            baileysManager &&
+            baileysManager.status === 'DESCONECTADO' &&
+            !baileysManager.manualDisconnect &&
+            !baileysManager.isStarting
+          ) {
+            baileysManager.autoStartSavedSession().catch(() => {});
+          }
           return sendJson(res, 200, {
             ok: true,
-            env: process.env.NODE_ENV || 'production'
+            env: process.env.NODE_ENV || 'production',
+            whatsapp: baileysManager ? baileysManager.status : 'DESCONECTADO'
           });
         }
 
