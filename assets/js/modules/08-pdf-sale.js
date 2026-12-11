@@ -19,7 +19,7 @@
     };
 
     const lines = sale.lines && sale.lines.length > 0 ? sale.lines : [
-      { name: 'Venta de Bienes / Servicios', description: '', quantity: 1, uom: 'Und', price_unit: Number(sale.amount_untaxed || sale.amount_total || 0), discount: 0, tax_rate: 19, subtotal: Number(sale.amount_untaxed || sale.amount_total || 0) }
+      { name: 'Venta de Bienes / Servicios', description: '', quantity: 1, uom: 'Und', price_unit: Number(sale.amount_untaxed || sale.amount_total || 0), discount: 0, tax_rate: 0, subtotal: Number(sale.amount_untaxed || sale.amount_total || 0) }
     ];
 
     const isCancel = sale.state === 'cancel';
@@ -73,7 +73,7 @@
       const qty = Number(l.quantity || 0);
       const pr = Number(l.price_unit || 0);
       const disc = Number(l.discount || 0);
-      const rate = l.tax_rate !== undefined && l.tax_rate !== null && l.tax_rate !== '' ? Number(l.tax_rate) : 19;
+      const rate = l.tax_rate !== undefined && l.tax_rate !== null && l.tax_rate !== '' ? Number(l.tax_rate) : 0;
       return acc + (qty * pr * (1 - disc / 100) * (rate / 100));
     }, 0);
 
@@ -193,7 +193,7 @@
                   <td class="text-center">${qty}</td>
                   <td class="text-end">${formatMoney(price)}</td>
                   ${hasDiscounts ? `<td class="text-center" style="color: ${disc > 0 ? '#b91c1c' : '#64748b'};">${disc > 0 ? `-${disc}%` : '0%'}</td>` : ''}
-                  <td class="text-center">${l.tax_rate ?? 19}%</td>
+                  <td class="text-center">${l.tax_rate ?? 0}%</td>
                   <td class="text-end"><strong>${formatMoney(lineGrossSub)}</strong></td>
                 </tr>
               `;

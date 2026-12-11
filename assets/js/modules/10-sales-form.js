@@ -7,7 +7,7 @@
   function renderSaleOrderForm(container) {
     const isNew = state.activeRecordId === 'new';
     const saleProducts = typeof getSaleProductsList === 'function' ? getSaleProductsList() : (state.data.products || []);
-    const defaultProd = saleProducts[0] || { id: 1, name: 'Servicio', list_price: 1000000, tax_rate: 19 };
+    const defaultProd = saleProducts[0] || { id: 1, name: 'Servicio', list_price: 1000000, tax_rate: 0 };
     const existing = isNew
       ? {
           name: 'Nueva Cotización',
@@ -116,9 +116,9 @@
         quantity: Number(l.quantity || 1),
         price_unit: Number(l.price_unit || 0),
         discount: Number(l.discount || 0),
-        tax_rate: l.tax_rate !== '' && l.tax_rate !== undefined && l.tax_rate !== null ? Number(l.tax_rate) : 19,
+        tax_rate: l.tax_rate !== '' && l.tax_rate !== undefined && l.tax_rate !== null ? Number(l.tax_rate) : 0,
         subtotal: Number(l.quantity || 0) * Number(l.price_unit || 0) * (1 - Number(l.discount || 0) / 100),
-        total: (Number(l.quantity || 0) * Number(l.price_unit || 0) * (1 - Number(l.discount || 0) / 100)) * (1 + (l.tax_rate !== '' && l.tax_rate !== undefined && l.tax_rate !== null ? Number(l.tax_rate) : 19) / 100)
+        total: (Number(l.quantity || 0) * Number(l.price_unit || 0) * (1 - Number(l.discount || 0) / 100)) * (1 + (l.tax_rate !== '' && l.tax_rate !== undefined && l.tax_rate !== null ? Number(l.tax_rate) : 0) / 100)
       })),
       amount_untaxed: calcUntaxed,
       amount_tax: calcTax,

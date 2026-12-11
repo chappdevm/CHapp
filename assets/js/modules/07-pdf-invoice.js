@@ -164,7 +164,7 @@
     };
 
     const lines = invoice.lines && invoice.lines.length > 0 ? invoice.lines : [
-      { name: 'Venta de Bienes / Servicios', quantity: 1, uom: 'Und', price_unit: Number(invoice.amount_untaxed || invoice.amount_total || 0), tax_rate: 19, subtotal: Number(invoice.amount_untaxed || invoice.amount_total || 0) }
+      { name: 'Venta de Bienes / Servicios', quantity: 1, uom: 'Und', price_unit: Number(invoice.amount_untaxed || invoice.amount_total || 0), tax_rate: 0, subtotal: Number(invoice.amount_untaxed || invoice.amount_total || 0) }
     ];
     const linkedSale = (state.data.sales || []).find((s) => s.name === invoice.origin || s.name === invoice.ref);
     const totalSaleAmount = linkedSale ? Number(linkedSale.amount_total || 0) : Number(invoice.order_total || invoice.amount_total);
@@ -393,7 +393,7 @@
                   <td class="text-center">${qty}</td>
                   <td class="text-end">${formatMoney(price)}</td>
                   ${hasDiscounts ? `<td class="text-center" style="color: ${disc > 0 ? '#b91c1c' : '#64748b'};">${disc > 0 ? `-${disc}%` : '0%'}</td>` : ''}
-                  <td class="text-center">${l.tax_rate ?? 19}%</td>
+                  <td class="text-center">${l.tax_rate ?? 0}%</td>
                   <td class="text-end"><strong>${formatMoney(lineGross)}</strong></td>
                 </tr>
               `;

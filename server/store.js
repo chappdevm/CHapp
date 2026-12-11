@@ -114,8 +114,8 @@ function createInitialData() {
     "theme": "dark",
     "quotation_validity_days": 30,
     "enable_line_discounts": true,
-    "default_sale_tax": 19,
-    "default_purchase_tax": 19,
+    "default_sale_tax": 0,
+    "default_purchase_tax": 0,
     "default_financing_rate": 0,
     "fiscal_regime": "Responsable de IVA - Régimen Ordinario",
     "expense_approval_required": true,
@@ -398,7 +398,7 @@ function areSaleLinesSemanticEqual(linesA = [], linesB = []) {
     if (Number(a.quantity) !== Number(b.quantity)) return false;
     if (Number(a.price_unit) !== Number(b.price_unit)) return false;
     if (Number(a.discount || 0) !== Number(b.discount || 0)) return false;
-    if (Number(a.tax_rate ?? 19) !== Number(b.tax_rate ?? 19)) return false;
+    if (Number(a.tax_rate ?? 0) !== Number(b.tax_rate ?? 0)) return false;
     if (String(a.description || a.product_name || '').trim() !== String(b.description || b.product_name || '').trim()) return false;
   }
   return true;
@@ -414,7 +414,7 @@ function areMoveLinesSemanticEqual(linesA = [], linesB = []) {
     if (Number(a.quantity) !== Number(b.quantity)) return false;
     if (Number(a.price_unit) !== Number(b.price_unit)) return false;
     if (Number(a.discount || 0) !== Number(b.discount || 0)) return false;
-    if (Number(a.tax_rate ?? 19) !== Number(b.tax_rate ?? 19)) return false;
+    if (Number(a.tax_rate ?? 0) !== Number(b.tax_rate ?? 0)) return false;
     if (String(a.name || a.description || '').trim() !== String(b.name || b.description || '').trim()) return false;
   }
   return true;
@@ -1321,7 +1321,7 @@ class ERPStore {
         is_insumo: true,
         list_price: 0,
         standard_price: priceUnit,
-        tax_rate: Number(taxRate ?? 19),
+        tax_rate: Number(taxRate ?? 0),
         category,
         can_be_sold: false,
         can_be_expensed: true,
@@ -1458,7 +1458,7 @@ class ERPStore {
       if (!desc) continue;
       const qty = Math.max(0.001, Number(line.quantity || 1));
       const priceUnit = Math.max(0, Number(line.price_unit || 0));
-      const lineTaxRate = Number(line.tax_rate ?? 19);
+      const lineTaxRate = Number(line.tax_rate ?? 0);
       const lineSub = line.subtotal !== undefined && line.subtotal !== null && Number(line.subtotal) > 0
         ? round2(Number(line.subtotal))
         : round2(qty * priceUnit);
@@ -1890,7 +1890,7 @@ class ERPStore {
       is_insumo: isExplicitInsumo,
       list_price: listPrice,
       standard_price: standardPrice,
-      tax_rate: Number(payload.tax_rate ?? this.data.settings.default_sale_tax ?? 19),
+      tax_rate: Number(payload.tax_rate ?? this.data.settings.default_sale_tax ?? 0),
       category: String(payload.category || 'General').trim(),
       can_be_sold: isExplicitInsumo ? false : (payload.can_be_sold !== undefined ? Boolean(payload.can_be_sold) : true),
       can_be_expensed: isExplicitInsumo ? true : (payload.can_be_expensed !== undefined ? Boolean(payload.can_be_expensed) : false),
@@ -2738,7 +2738,7 @@ class ERPStore {
       const basePrice = product ? Number(product.list_price || 0) : 0;
       const price = Number(line.price_unit ?? (measure * basePrice || basePrice));
       const discount = Math.min(100, Math.max(0, Number(line.discount ?? 0)));
-      const taxRate = Number(line.tax_rate ?? (product ? product.tax_rate : 19));
+      const taxRate = Number(line.tax_rate ?? (product ? product.tax_rate : 0));
 
       if (!Number.isFinite(qty) || qty < 1 || !Number.isInteger(qty)) {
         throw new Error(`La cantidad en la línea ${idx + 1} debe ser un número entero mayor o igual a 1.`);
@@ -3358,7 +3358,7 @@ class ERPStore {
     const lines = payload.lines.map((l, idx) => {
       const qty = Number(l.quantity ?? 1);
       const price = Number(l.price_unit ?? 0);
-      const taxRate = Number(l.tax_rate ?? 19);
+      const taxRate = Number(l.tax_rate ?? 0);
       if (!Number.isFinite(qty) || qty <= 0) throw new Error(`Cantidad inválida en línea ${idx + 1}.`);
       if (!Number.isFinite(price) || price < 0) throw new Error(`Precio inválido en línea ${idx + 1}.`);
       const hasLiteral = l.literal_subtotal !== undefined && l.literal_subtotal !== null;
@@ -3609,7 +3609,7 @@ class ERPStore {
           account_name: 'Ingresos por Servicios de Software y Consultoría',
           quantity: 1,
           price_unit: nextUntaxed,
-          tax_rate: nextUntaxed > 0 ? round2((nextTax / nextUntaxed) * 100) : 19,
+          tax_rate: nextUntaxed > 0 ? round2((nextTax / nextUntaxed) * 100) : 0,
           subtotal: nextUntaxed,
           tax_amount: nextTax,
           total: residualAmount

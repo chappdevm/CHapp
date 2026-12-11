@@ -26,7 +26,7 @@
               account_code: moveType === 'out_invoice' ? '413501' : '519530',
               quantity: 1,
               price_unit: 1500000,
-              tax_rate: 19,
+              tax_rate: 0,
               subtotal: 1500000,
               tax_amount: 285000,
               total: 1785000
@@ -68,7 +68,7 @@
     const isEditable = isNew || existing.state === 'draft';
     const calcUntaxed = draft.lines.reduce((s, l) => s + Number(l.quantity || 0) * Number(l.price_unit || 0), 0);
     const calcTax = draft.lines.reduce(
-      (s, l) => s + Number(l.quantity || 0) * Number(l.price_unit || 0) * (Number(l.tax_rate ?? 19) / 100),
+      (s, l) => s + Number(l.quantity || 0) * Number(l.price_unit || 0) * (Number(l.tax_rate ?? 0) / 100),
       0
     );
     const currentMoveTerm = String(draft.payment_term || existing.payment_term || 'Contado').trim();
@@ -298,7 +298,7 @@
                           <td><span class="o_badge o_badge_muted">${esc(l.account_code || (existing.move_type === 'in_invoice' ? '519530' : '413501'))}</span></td>
                           <td><input type="number" class="o_input move-line-qty" data-idx="${idx}" min="1" step="any" value="${Number(l.quantity || 1)}" ${!isEditable ? 'readonly' : ''} /></td>
                           <td><input type="text" inputmode="numeric" data-money-input="1" class="o_input move-line-price" data-idx="${idx}" value="${formatMoneyInput(Number(l.price_unit || 0))}" ${!isEditable ? 'readonly' : ''} /></td>
-                          <td><input type="number" class="o_input move-line-tax" data-idx="${idx}" min="0" step="any" value="${Number(l.tax_rate ?? 19)}" ${!isEditable ? 'readonly' : ''} /></td>
+                          <td><input type="number" class="o_input move-line-tax" data-idx="${idx}" min="0" step="any" value="${Number(l.tax_rate ?? 0)}" ${!isEditable ? 'readonly' : ''} /></td>
                           <td class="text-end"><strong>${formatMoney(sub)}</strong></td>
                           ${
                             isEditable
@@ -441,7 +441,7 @@
         if (nEl) line.name = nEl.value;
         if (qEl) line.quantity = Number(qEl.value || 1);
         if (prEl) line.price_unit = parseMoneyInput(prEl.value);
-        if (tEl) line.tax_rate = Number(tEl.value ?? 19);
+        if (tEl) line.tax_rate = Number(tEl.value ?? 0);
       });
     };
 
@@ -482,7 +482,7 @@
           account_code: existing.move_type === 'in_invoice' ? '519530' : '413501',
           quantity: 1,
           price_unit: 500000,
-          tax_rate: 19
+          tax_rate: 0
         });
         renderAccountMoveForm(container);
       });

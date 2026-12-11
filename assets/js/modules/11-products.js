@@ -50,7 +50,7 @@
                     <div class="o_kanban_subtitle">SKU: ${esc(p.default_code || '—')} · ${esc(p.category || 'General')}</div>
                     <div class="o_kanban_subtitle">Precio: <strong>${formatMoney(p.list_price)}</strong></div>
                     <div class="o_kanban_footer">
-                      <span class="o_badge o_badge_info">IVA ${Number(p.tax_rate ?? 19)}%</span>
+                      <span class="o_badge o_badge_info">IVA ${Number(p.tax_rate ?? 0)}%</span>
                     </div>
                   </div>
                 </article>
@@ -96,7 +96,7 @@
                   <td>${esc(p.category || 'General')}</td>
                   <td>${esc(p.uom || 'Metro Cuadrado')}</td>
                   <td class="text-end"><strong>${formatMoney(p.list_price)}</strong></td>
-                  <td><span class="o_badge o_badge_info">IVA ${Number(p.tax_rate ?? 19)}%</span></td>
+                  <td><span class="o_badge o_badge_info">IVA ${Number(p.tax_rate ?? 0)}%</span></td>
                 </tr>
               `
                       )

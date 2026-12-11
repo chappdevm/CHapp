@@ -184,3 +184,96 @@ describe('Ventas — máquina de estados, guardas e idempotencia de entrega', ()
     );
   });
 });
+
+describe('Ventas — aritmética de líneas, IVA (0 % y 19 %) y casos límite', () => {
+  let ctx;
+  beforeEach(async () => { ctx = await makeStore(); });
+  afterEach(() => { if (fs.existsSync(ctx.dbPath)) fs.unlinkSync(ctx.dbPath); });
+
+  it('el valor por defecto de IVA es 0 % en ajustes, producto y línea sin tax_rate', async () => {
+    assert.equal(ctx.store.data.settings.default_sale_tax, 0);
+    const p = await ctx.store.saveProduct({ name: 'Perfil Natural', list_price: 50000, can_be_sold: true });
+    assert.equal(p.tax_rate, 0);
+    const q = await ctx.store.saveSaleOrder({
+      partner_id: ctx.contact.id,
+      payment_term: 'Contado',
+      lines: [{ product_id: p.id, quantity: 3, price_unit: 50000 }]
+    });
+    assert.equal(q.lines[0].tax_rate, 0);
+    assert.equal(q.amount_tax, 0);
+    assert.equal(q.amount_untaxed, 150000);
+    assert.equal(q.amount_total, 150000);
+  });
+
+  it('coincide con aritmética independiente (BigInt centavos) para IVA 0 %, IVA 19 %, descuentos y decimales', async () => {
+    const cases = [
+      { qty: 1, price: 150000, discount: 0, tax: 0 },
+      { qty: 3, price: 245000.5, discount: 10, tax: 0 },
+      { qty: 2, price: 350000, discount: 0, tax: 19 },
+      { qty: 5, price: 123456.78, discount: 12.5, tax: 19 },
+      { qty: 1, price: 99999999, discount: 0, tax: 0 },
+      { qty: 4, price: 100000, discount: 100, tax: 19 },
+      { qty: 2, price: 0, discount: 0, tax: 19 }
+    ];
+    const order = await ctx.store.saveSaleOrder({
+      partner_id: ctx.contact.id,
+      payment_term: 'Contado',
+      lines: cases.map((c, idx) => ({
+        product_id: ctx.product.id,
+        description: `Linea ${idx + 1}`,
+        quantity: c.qty,
+        price_unit: c.price,
+        discount: c.discount,
+        tax_rate: c.tax
+      }))
+    });
+
+    let sumBase = 0;
+    let sumTax = 0;
+    cases.forEach((c, idx) => {
+      const exp = expectedLine(c.qty, c.price, c.discount, c.tax);
+      const got = order.lines[idx];
+      assert.equal(got.subtotal, exp.base, `base línea ${idx + 1}`);
+      assert.equal(got.tax_amount, exp.tax, `IVA línea ${idx + 1}`);
+      assert.equal(got.total, exp.total, `total línea ${idx + 1}`);
+      sumBase += Math.round(exp.base * 100);
+      sumTax += Math.round(exp.tax * 100);
+    });
+    assert.equal(Math.round(order.amount_untaxed * 100), sumBase);
+    assert.equal(Math.round(order.amount_tax * 100), sumTax);
+    assert.equal(Math.round(order.amount_total * 100), sumBase + sumTax);
+
+    // Al entregar, la factura debe mantener exactamente los mismos totales
+    await ctx.store.transitionSaleOrder(order.id, 'confirm');
+    const { invoice } = await ctx.store.transitionSaleOrder(order.id, 'deliver');
+    assert.equal(invoice.amount_untaxed, order.amount_untaxed);
+    assert.equal(invoice.amount_tax, order.amount_tax);
+    assert.equal(invoice.amount_total, order.amount_total);
+  });
+
+  it('valida casos límite: sin cliente, sin líneas, cantidad 0/negativa/decimal, precio negativo y 20+ líneas', async () => {
+    await assert.rejects(() => ctx.store.saveSaleOrder({ lines: [{ product_id: ctx.product.id, quantity: 1, price_unit: 1000 }] }), /cliente/i);
+    await assert.rejects(() => ctx.store.saveSaleOrder({ partner_id: ctx.contact.id, lines: [] }), /al menos una línea/i);
+    for (const badQty of [0, -2, 0.5]) {
+      await assert.rejects(
+        () => ctx.store.saveSaleOrder({ partner_id: ctx.contact.id, lines: [{ product_id: ctx.product.id, quantity: badQty, price_unit: 1000 }] }),
+        /entero mayor o igual a 1/i
+      );
+    }
+    await assert.rejects(
+      () => ctx.store.saveSaleOrder({ partner_id: ctx.contact.id, lines: [{ product_id: ctx.product.id, quantity: 1, price_unit: -10 }] }),
+      /no puede ser negativo/i
+    );
+
+    const manyLines = Array.from({ length: 25 }, (_, i) => ({
+      product_id: ctx.product.id,
+      description: `Ventana #${i + 1}`,
+      quantity: 1,
+      price_unit: 10000,
+      tax_rate: 0
+    }));
+    const bigOrder = await ctx.store.saveSaleOrder({ partner_id: ctx.contact.id, payment_term: 'Contado', lines: manyLines });
+    assert.equal(bigOrder.lines.length, 25);
+    assert.equal(bigOrder.amount_total, 250000);
+  });
+});
