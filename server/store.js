@@ -3260,6 +3260,12 @@ class ERPStore {
         text: `Contrato aprobado y pedido entregado.${invoice ? ' Factura ' + invoice.name + ' generada automáticamente.' : ''}`
       });
     } else if (action === 'cancel') {
+      if (order.state === 'cancel') {
+        throw new Error('La orden ya se encuentra cancelada.');
+      }
+      if (order.state === 'delivered') {
+        throw new Error('No se puede cancelar un pedido ya entregado.');
+      }
       const hasPostedInvoices = (order.invoice_ids || []).some((mid) => {
         const m = this.data.accounting.moves.find((x) => Number(x.id) === Number(mid));
         return m && m.state === 'posted';
@@ -3276,6 +3282,19 @@ class ERPStore {
         text: 'Orden cancelada.'
       });
     } else if (action === 'draft') {
+      if (order.state === 'draft') {
+        throw new Error('La cotización ya está en estado Borrador.');
+      }
+      if (order.state === 'delivered') {
+        throw new Error('No se puede restablecer a borrador un pedido ya entregado.');
+      }
+      const hasActiveInvoices = (order.invoice_ids || []).some((mid) => {
+        const m = this.data.accounting.moves.find((x) => Number(x.id) === Number(mid));
+        return m && m.state !== 'cancel';
+      });
+      if (hasActiveInvoices) {
+        throw new Error('No se puede restablecer a borrador un pedido con facturas activas. Cancele las facturas primero.');
+      }
       order.state = 'draft';
       order.invoice_status = 'no';
       order.chatter.push({

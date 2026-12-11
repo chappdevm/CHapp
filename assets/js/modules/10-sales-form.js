@@ -166,7 +166,7 @@
                       : ''
                   }
                   ${
-                    !isNew && existing.state === 'cancel'
+                    !isNew && (existing.state === 'cancel' || existing.state === 'sent')
                       ? `<button type="button" class="btn btn-secondary" data-sale-action="draft">Restablecer a Cotización</button>`
                       : ''
                   }

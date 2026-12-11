@@ -98,3 +98,89 @@ describe('Ventas — cuotas y plan de facturas (unificado)', () => {
     assert.equal(updated.installment_plan.reduce((s, r) => s + r.amount, 0), 1200000);
   });
 });
+
+describe('Ventas — máquina de estados, guardas e idempotencia de entrega', () => {
+  let ctx;
+  beforeEach(async () => { ctx = await makeStore(); });
+  afterEach(() => { if (fs.existsSync(ctx.dbPath)) fs.unlinkSync(ctx.dbPath); });
+
+  async function createQuote(amount = 500000, term = 'Contado') {
+    return ctx.store.saveSaleOrder({
+      partner_id: ctx.contact.id,
+      payment_term: term,
+      lines: [{ product_id: ctx.product.id, quantity: 1, price_unit: amount, tax_rate: 0, measure: 1 }]
+    });
+  }
+
+  it('flujo completo draft -> sent -> draft -> sent -> sale (sin factura) -> delivered (1 factura)', async () => {
+    const q = await createQuote(800000);
+    assert.equal(q.state, 'draft');
+    await ctx.store.transitionSaleOrder(q.id, 'send');
+    assert.equal(q.state, 'sent');
+    await ctx.store.transitionSaleOrder(q.id, 'draft');
+    assert.equal(q.state, 'draft');
+    await ctx.store.transitionSaleOrder(q.id, 'send');
+    assert.equal(q.state, 'sent');
+
+    const conf = await ctx.store.transitionSaleOrder(q.id, 'confirm');
+    assert.equal(conf.order.state, 'sale');
+    assert.equal(conf.invoice, undefined, 'Confirmar pedido NO debe generar factura');
+    assert.equal(conf.order.invoice_ids.length, 0);
+
+    const del = await ctx.store.transitionSaleOrder(q.id, 'deliver');
+    assert.equal(del.order.state, 'delivered');
+    assert.ok(del.invoice, 'Entregar debe generar 1 factura');
+    assert.equal(del.order.invoice_ids.length, 1);
+  });
+
+  it('idempotencia de entregar: segundo llamado o desde draft/sent/cancel falla sin duplicar factura', async () => {
+    const q = await createQuote(400000);
+    await assert.rejects(() => ctx.store.transitionSaleOrder(q.id, 'deliver'), /confirmados/);
+    await ctx.store.transitionSaleOrder(q.id, 'send');
+    await assert.rejects(() => ctx.store.transitionSaleOrder(q.id, 'deliver'), /confirmados/);
+    await ctx.store.transitionSaleOrder(q.id, 'confirm');
+
+    const first = await ctx.store.transitionSaleOrder(q.id, 'deliver');
+    assert.equal(first.order.invoice_ids.length, 1);
+    await assert.rejects(() => ctx.store.transitionSaleOrder(q.id, 'deliver'), /confirmados/);
+    assert.equal(first.order.invoice_ids.length, 1, 'No debe duplicar factura en segundo intento');
+  });
+
+  it('bloquea draft y cancel en pedidos entregados o con facturas activas', async () => {
+    const q = await createQuote(600000);
+    await ctx.store.transitionSaleOrder(q.id, 'confirm');
+    await ctx.store.transitionSaleOrder(q.id, 'deliver');
+
+    await assert.rejects(() => ctx.store.transitionSaleOrder(q.id, 'draft'), /entregado/);
+    await assert.rejects(() => ctx.store.transitionSaleOrder(q.id, 'cancel'), /entregado/);
+  });
+
+  it('bloquea draft en sale con factura activa y bloquea cancel repetido o draft desde draft', async () => {
+    const q1 = await createQuote(300000);
+    await assert.rejects(() => ctx.store.transitionSaleOrder(q1.id, 'draft'), /Borrador/);
+    await ctx.store.transitionSaleOrder(q1.id, 'cancel');
+    await assert.rejects(() => ctx.store.transitionSaleOrder(q1.id, 'cancel'), /cancelada/);
+    await ctx.store.transitionSaleOrder(q1.id, 'draft');
+    assert.equal(q1.state, 'draft');
+
+    const q2 = await createQuote(300000);
+    await ctx.store.transitionSaleOrder(q2.id, 'confirm');
+    await ctx.store.transitionSaleOrder(q2.id, 'create_invoice');
+    await assert.rejects(() => ctx.store.transitionSaleOrder(q2.id, 'draft'), /facturas activas/);
+    await assert.rejects(() => ctx.store.transitionSaleOrder(q2.id, 'cancel'), /facturas publicadas/);
+  });
+
+  it('bloquea edición de cliente y líneas en pedido confirmado/entregado/cancelado', async () => {
+    const other = await ctx.store.saveContact({ name: 'Otro Cliente', mobile: '3009998888' });
+    const q = await createQuote(250000);
+    await ctx.store.transitionSaleOrder(q.id, 'confirm');
+    await assert.rejects(
+      () => ctx.store.saveSaleOrder({ id: q.id, partner_id: other.id, lines: q.lines }),
+      /No se puede modificar el cliente ni los productos/
+    );
+    await assert.rejects(
+      () => ctx.store.saveSaleOrder({ id: q.id, partner_id: ctx.contact.id, lines: [{ product_id: ctx.product.id, quantity: 2, price_unit: 250000, tax_rate: 0 }] }),
+      /No se puede modificar el cliente ni los productos/
+    );
+  });
+});
