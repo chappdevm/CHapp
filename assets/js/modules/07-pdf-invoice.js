@@ -220,7 +220,7 @@
     const financingRate = isCredit ? Math.max(0, Number(invoice.financing_rate ?? (linkedSale && linkedSale.financing_rate) ?? 0)) : 0;
     const totalFinancing = Number(invoice.amount_financing ?? (financingRate > 0 ? Math.round((totalUntaxed + totalTax) * (financingRate / 100) * 100) / 100 : 0));
     const totalAmount = Number(invoice.amount_total || 0);
-    const cuotaAmount = Number(invoice.installment_amount || (numCuotas > 0 ? Math.round(totalAmount / numCuotas) : totalAmount));
+    const cuotaAmount = Number(invoice.installment_amount || (numCuotas > 0 ? (typeof installmentBaseAmount === 'function' ? installmentBaseAmount(totalAmount, numCuotas) : Math.floor(totalAmount / numCuotas)) : totalAmount));
     const residualAmount = Number(invoice.amount_residual ?? 0);
     const paidAmount = Math.max(0, totalAmount - residualAmount);
 

@@ -38,6 +38,21 @@ function round2(n) {
   return Math.round((num + Number.EPSILON) * 100) / 100;
 }
 
+// Reparte un total en n cuotas: base entera (o a centavos) y la ultima cuota absorbe la diferencia (suma exacta).
+function splitInstallmentAmounts(total, count) {
+  const t = Math.max(0, round2(total));
+  const n = Math.max(1, Math.floor(Number(count)) || 1);
+  const base = Number.isInteger(t) ? Math.floor(t / n) : Math.floor((t / n) * 100) / 100;
+  const amounts = [];
+  let accumulated = 0;
+  for (let k = 1; k <= n; k++) {
+    const amount = k === n ? Math.max(0, round2(t - accumulated)) : base;
+    accumulated = round2(accumulated + amount);
+    amounts.push(amount);
+  }
+  return amounts;
+}
+
 function isInstallmentPaymentTerm(paymentTerm) {
   const s = String(paymentTerm || '').trim().toLowerCase();
   if (!s || s === 'contado' || s === 'immediate' || s === 'inmediato') return false;
@@ -1016,7 +1031,7 @@ class ERPStore {
     const downPayment = cd.down_payment !== undefined && cd.down_payment !== '' ? Math.max(0, Number(cd.down_payment) || 0) : 0;
     const totalAmount = Math.max(0, Number(order.amount_total || 0));
     const financedTotal = Math.max(0, round2(totalAmount - downPayment));
-    const equalInstallmentVal = effectiveCuotas > 0 ? Math.round(financedTotal / effectiveCuotas) : 0;
+    const equalInstallmentVal = effectiveCuotas > 0 ? splitInstallmentAmounts(financedTotal, effectiveCuotas)[0] : 0;
     cd.installment_amount = String(equalInstallmentVal);
 
     if (isCredit) {
@@ -1720,7 +1735,10 @@ class ERPStore {
     }
 
     const baseDate = String(order.date_order || todayStr()).slice(0, 10);
-    const total = Math.max(0, round2(order.amount_total || 0));
+    const orderTotal = Math.max(0, round2(order.amount_total || 0));
+    const downPaymentRaw = order.contract_data && order.contract_data.down_payment !== undefined && order.contract_data.down_payment !== '' ? Number(order.contract_data.down_payment) : 0;
+    const downPayment = Math.min(orderTotal, Math.max(0, Number.isFinite(downPaymentRaw) ? round2(downPaymentRaw) : 0));
+    const total = Math.max(0, round2(orderTotal - downPayment));
 
     let schedule = [];
     if (lower.includes('15') && lower.includes('d')) {
@@ -1750,8 +1768,7 @@ class ERPStore {
     }
 
     const n = schedule.length;
-    const isInt = Number.isInteger(total);
-    const baseAmount = n > 0 ? (isInt ? Math.floor(total / n) : Math.floor((total / n) * 100) / 100) : 0;
+    const splitAmounts = n > 0 ? splitInstallmentAmounts(total, n) : [];
 
     const moves = (this.data && this.data.accounting && this.data.accounting.moves) || [];
     const validMoves = moves
@@ -1762,7 +1779,7 @@ class ERPStore {
     let accumulated = 0;
     return schedule.map((item, idx) => {
       const cuotaNum = idx + 1;
-      const amount = cuotaNum === n ? Math.max(0, round2(total - accumulated)) : baseAmount;
+      const amount = splitAmounts[idx];
       accumulated = round2(accumulated + amount);
       const balanceAfter = Math.max(0, round2(total - accumulated));
       const pct = total > 0 ? round2((amount / total) * 100) : round2(100 / n);
@@ -1779,7 +1796,7 @@ class ERPStore {
         } else {
           status = 'invoiced';
         }
-      } else if (total > 0 && totalInvoiced >= accumulated) {
+      } else if (total > 0 && totalInvoiced >= round2(downPayment + accumulated)) {
         status = 'invoiced';
       }
 
@@ -3046,7 +3063,7 @@ class ERPStore {
           : (lastPlanItem && lastPlanItem.due_date ? lastPlanItem.due_date : addDays(invDate, 30)));
 
     const totalInstallmentsCount = planItems.length > 0 ? planItems.length : getInstallmentsCountFromTerm(order.payment_term);
-    const equalInstallmentAmount = totalInstallmentsCount > 0 ? Math.round(round2(order.amount_total) / totalInstallmentsCount) : billTotal;
+    const equalInstallmentAmount = planItems.length > 0 ? planItems[0].amount : (totalInstallmentsCount > 0 ? splitInstallmentAmounts(order.amount_total, totalInstallmentsCount)[0] : billTotal);
 
     const conceptNote = isAbono
       ? `Abono / Cuota #${installmentNum} de ${totalInstallmentsCount} a la orden ${order.name} (Saldo restante: $ ${pendingResidualAfterThis.toLocaleString('es-CO')})`
@@ -4069,4 +4086,4 @@ class ERPStore {
   }
 }
 
-module.exports = { ERPStore, createInitialData };
+module.exports = { ERPStore, createInitialData, splitInstallmentAmounts };

@@ -749,7 +749,7 @@
     const numCuotas = Math.max(1, Number(invoice.installments_count || (linkedSale && linkedSale.contract_data && linkedSale.contract_data.installments_count) || getInstallmentsCountFromTerm(paymentTerm)));
     if (numCuotas <= 1) return '';
     const baseDate = String(invoice.invoice_date || (linkedSale && linkedSale.date_order) || new Date().toISOString().slice(0, 10)).slice(0, 10);
-    const equalAmount = Number(invoice.installment_amount || Math.round(Number(totalAmount || 0) / numCuotas));
+    const equalAmount = Number(invoice.installment_amount || (typeof installmentBaseAmount === 'function' ? installmentBaseAmount(Number(totalAmount || 0), numCuotas) : Math.floor(Number(totalAmount || 0) / numCuotas)));
     const rows = [];
     for (let k = 1; k <= numCuotas; k++) {
       const dueStr = addMonthsISO(baseDate, k);

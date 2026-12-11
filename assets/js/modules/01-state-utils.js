@@ -4,6 +4,13 @@
    ========================================================================== */
 'use strict';
 
+// Valor base de cada cuota: entero (o a centavos) y la ultima cuota absorbe la diferencia. Igual que el servidor (splitInstallmentAmounts).
+function installmentBaseAmount(total, count) {
+  const t = Math.max(0, Number(total) || 0);
+  const n = Math.max(1, Math.floor(Number(count)) || 1);
+  return Number.isInteger(t) ? Math.floor(t / n) : Math.floor((t / n) * 100) / 100;
+}
+
   const APPS = [
     {
       id: 'contacts',

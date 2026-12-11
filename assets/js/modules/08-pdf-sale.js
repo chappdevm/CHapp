@@ -84,7 +84,7 @@
     const totalFinancing = sale.amount_financing !== undefined ? Number(sale.amount_financing) : (financingRate > 0 ? Math.round((totalUntaxed + totalTax) * (financingRate / 100) * 100) / 100 : 0);
     const totalAmount = sale.amount_total !== undefined ? Number(sale.amount_total) : Math.round((totalUntaxed + totalTax + totalFinancing) * 100) / 100;
     const numCuotas = typeof getInstallmentsCountFromTerm === 'function' ? getInstallmentsCountFromTerm(paymentTerm) : 1;
-    const equalCuotaAmount = numCuotas > 0 ? Math.round(totalAmount / numCuotas) : totalAmount;
+    const equalCuotaAmount = numCuotas > 0 ? (typeof installmentBaseAmount === 'function' ? installmentBaseAmount(totalAmount, numCuotas) : Math.floor(totalAmount / numCuotas)) : totalAmount;
 
     const hasDiscounts = lines.some((l) => Number(l.discount || 0) > 0);
 

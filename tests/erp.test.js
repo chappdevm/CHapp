@@ -3170,7 +3170,7 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     assert.equal(order.amount_financing, 100000, 'Debe calcular el valor de financiación ($100.000)');
     assert.equal(order.amount_total, 1100000, 'El total debe sumar base + IVA + financiación ($1.100.000)');
     assert.equal(String(order.contract_data.installments_count), '3', 'Debe asignar 3 cuotas cuando se selecciona 90 Días');
-    assert.equal(Number(order.contract_data.installment_amount), Math.round(1100000 / 3), 'El valor de la cuota debe dividir el total en 3 partes iguales ($366.667)');
+    assert.equal(Number(order.contract_data.installment_amount), Math.floor(1100000 / 3), 'El valor base de la cuota debe usar la fórmula unificada del plan ($366.666)');
     assert.equal(order.contract_data.payment_dates, 'Mensual');
 
     // 3. Confirmar pedido y entregar (lo cual genera la factura automáticamente)
@@ -3178,7 +3178,7 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     assert.equal(confirmRes.status, 200);
     assert.equal(confirmRes.json.order.state, 'sale');
     assert.equal(String(confirmRes.json.order.contract_data.installments_count), '3');
-    assert.equal(Number(confirmRes.json.order.contract_data.installment_amount), Math.round(1100000 / 3));
+    assert.equal(Number(confirmRes.json.order.contract_data.installment_amount), Math.floor(1100000 / 3));
 
     const deliverRes = await req(`/api/sales/${order.id}/action`, 'POST', { action: 'deliver' });
     assert.equal(deliverRes.status, 200);
@@ -3186,7 +3186,7 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     assert.ok(invoice, 'Al entregar el pedido debe generarse la factura');
     assert.equal(invoice.payment_term, '90 Días', 'La factura debe conservar el plazo de 90 Días');
     assert.equal(invoice.installments_count, 3, 'La factura debe registrar 3 cuotas');
-    assert.equal(invoice.installment_amount, Math.round(1100000 / 3), 'La factura debe dividir el valor en 3 partes iguales');
+    assert.equal(invoice.installment_amount, Math.floor(1100000 / 3), 'La factura debe usar el valor base unificado del plan');
     assert.equal(invoice.financing_rate, 10, 'La factura debe conservar el porcentaje de financiación');
     assert.equal(invoice.amount_financing, 100000, 'La factura debe conservar el monto de financiación');
     assert.equal(invoice.amount_total, 1100000);

@@ -59,7 +59,7 @@
 
     const downPayment = cd.down_payment !== undefined && cd.down_payment !== '' ? Number(cd.down_payment) : 0;
     const financedTotal = Math.max(0, totalAmount - downPayment);
-    const calcInstallmentVal = effectiveCuotas > 0 ? Math.round(financedTotal / effectiveCuotas) : financedTotal;
+    const calcInstallmentVal = effectiveCuotas > 0 ? (typeof installmentBaseAmount === 'function' ? installmentBaseAmount(financedTotal, effectiveCuotas) : Math.floor(financedTotal / effectiveCuotas)) : financedTotal;
     const defaultPeriodicity = typeof getPaymentPeriodicityFromTerm === 'function'
       ? getPaymentPeriodicityFromTerm(s.payment_term, effectiveCuotas)
       : (effectiveCuotas > 1 ? 'Mensual' : 'De contado');
@@ -160,7 +160,7 @@
     const numCuotas = Math.max(1, Number(cd.installments_count || termCuotas || 1));
     const downPayment = Math.max(0, Number(cd.down_payment || 0));
     const financedTotal = Math.max(0, totalAmount - downPayment);
-    cd.installment_amount = String(Math.round(financedTotal / numCuotas));
+    cd.installment_amount = String(typeof installmentBaseAmount === 'function' ? installmentBaseAmount(financedTotal, numCuotas) : Math.floor(financedTotal / numCuotas));
   }
 
   function renderContract3DLogoSvg() {
