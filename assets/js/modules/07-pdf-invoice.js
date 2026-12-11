@@ -77,7 +77,8 @@
     let words = [millonesStr, milesStr, unidadesStr].filter(Boolean).join(' ').trim();
     if (!words) words = 'CERO';
 
-    const currencyUnit = integerPart === 1 ? 'PESO' : 'PESOS';
+    const isExactMillion = (c2 > 0 || c3 > 0) && c1 === 0 && c0 === 0;
+    const currencyUnit = integerPart === 1 ? 'PESO' : (isExactMillion ? 'DE PESOS' : 'PESOS');
     const centsStr = cents > 0 ? (' CON ' + String(cents).padStart(2, '0') + '/100') : '';
     const prefix = isNeg ? 'MENOS ' : '';
     return (prefix + words + ' ' + currencyUnit + centsStr + ' M/CTE').toUpperCase().replace(/\s+/g, ' ');

@@ -18,3 +18,8 @@ tmp/
 *.tmp
 baileys_auth_info/
 data/whatsapp_session*.json
+
+# Local Specifications / Agent Guidelines
+AGENTS.md
+spec.md
+constitution.md

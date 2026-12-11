@@ -358,7 +358,7 @@
               <th style="width: 15%;">No Cuotas</th>
               <th style="width: 22%;">Vlor Cuotas $</th>
               <th style="width: 21%;">Fecha pagos</th>
-              <th style="width: 20%;">Couta Inicial $</th>
+              <th style="width: 20%;">Cuota Inicial $</th>
               <th style="width: 22%;">TOTAL</th>
             </tr>
           </thead>

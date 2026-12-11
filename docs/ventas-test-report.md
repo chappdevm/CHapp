@@ -8,7 +8,7 @@ Fecha: 10/12/2026 · Rama: `main` · Suite ejecutada: `npm test` (`tests/erp.tes
 |---|---:|---|
 | **Pasa (automatizado)** | **31** | Lógica de precios, IVA 0 %/19 % con aritmética independiente (`BigInt` centavos), cuotas unificadas, transiciones, idempotencia, contrato/XSS/letra de cambio, compatibilidad legacy, productos y Kanban |
 | **Falla (crítica / alta)** | **0** | Todos los fallos críticos detectados en Fase 1 (cuotas desfasadas, `draft`/`cancel` sin guardas, IVA default 19 %, año fijo `2026`) fueron corregidos en Fase 2 con pruebas |
-| **Observaciones menores (baja)** | **2** | (1) Errata `"Couta Inicial $"` en `assets/js/modules/08b-pdf-contract.js:361`. (2) `numberToWordsSpanish(1000000)` devuelve `"UN MILLÓN PESOS M/CTE"` en vez de `"UN MILLÓN DE PESOS M/CTE"` (`07-pdf-invoice.js:80`). No afectan dinero ni totales |
+| **Observaciones menores (baja)** | **0** | Corregidas: `"Cuota Inicial $"` en `08b-pdf-contract.js:361` y `"DE PESOS"` en millones exactos en `07-pdf-invoice.js:80` |
 | **Pendiente verificación manual (visual/PDF/WhatsApp real)** | **6** | No hay Playwright instalado en el repo; ver sección 3 (guía paso a paso) |
 
 ---

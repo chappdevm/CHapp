@@ -358,6 +358,8 @@ describe('Ventas — contrato, letra de cambio, pagos en cuotas, compatibilidad 
     assert.equal(fvm.numberToWordsSpanish(0), 'CERO PESOS M/CTE');
     assert.equal(fvm.numberToWordsSpanish(1), 'UN PESO M/CTE');
     assert.equal(fvm.numberToWordsSpanish(1000), 'MIL PESOS M/CTE');
+    assert.equal(fvm.numberToWordsSpanish(1000000), 'UN MILLÓN DE PESOS M/CTE');
+    assert.equal(fvm.numberToWordsSpanish(2000000), 'DOS MILLONES DE PESOS M/CTE');
     assert.equal(fvm.numberToWordsSpanish(1500000), 'UN MILLÓN QUINIENTOS MIL PESOS M/CTE');
     assert.equal(fvm.numberToWordsSpanish(1000001), 'UN MILLÓN UN PESOS M/CTE');
   });

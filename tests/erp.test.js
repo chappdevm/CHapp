@@ -1225,8 +1225,8 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     assert.equal(numberToWordsSpanish(790000), 'SETECIENTOS NOVENTA MIL PESOS M/CTE');
     assert.equal(numberToWordsSpanish(35000), 'TREINTA Y CINCO MIL PESOS M/CTE');
     assert.equal(numberToWordsSpanish(0), 'CERO PESOS M/CTE');
-    assert.equal(numberToWordsSpanish(2000000000), 'DOS MIL MILLONES PESOS M/CTE');
-    assert.equal(numberToWordsSpanish(1000000000), 'MIL MILLONES PESOS M/CTE');
+    assert.equal(numberToWordsSpanish(2000000000), 'DOS MIL MILLONES DE PESOS M/CTE');
+    assert.equal(numberToWordsSpanish(1000000000), 'MIL MILLONES DE PESOS M/CTE');
     assert.equal(numberToWordsSpanish(150000.75), 'CIENTO CINCUENTA MIL PESOS CON 75/100 M/CTE');
     assert.equal(numberToWordsSpanish(1), 'UN PESO M/CTE');
 
@@ -3689,7 +3689,7 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
     const ntwBox = { exports: {} };
     vm.runInNewContext(`${invoicePdfJs.slice(ntwStart, ntwEnd)}\nmodule.exports = { numberToWordsSpanish };`, { module: ntwBox });
     assert.equal(ntwBox.exports.numberToWordsSpanish(1999.999), 'DOS MIL PESOS M/CTE', 'Centavos redondeados a 100 deben acarrear a la parte entera');
-    assert.equal(ntwBox.exports.numberToWordsSpanish(1000000000), 'MIL MILLONES PESOS M/CTE');
+    assert.equal(ntwBox.exports.numberToWordsSpanish(1000000000), 'MIL MILLONES DE PESOS M/CTE');
 
     // 4. WhatsApp frontend: compresión adaptativa < 4 MB, bloqueo de cancelados y lock contra doble envío
     assert.ok(whatsappJs.includes('MAX_VERCEL_B64') && whatsappJs.includes('renderB64(1.25, 0.72)'), '09-whatsapp.js debe recomprimir PDFs grandes para respetar límite Vercel');
