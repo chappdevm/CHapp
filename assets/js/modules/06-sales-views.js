@@ -165,7 +165,40 @@
         });
       });
     } else {
-      const totalSum = sales.reduce((acc, s) => acc + Number(s.amount_total || 0), 0);
+      const sortBy = state.salesSortBy || 'id';
+      const sortDir = state.salesSortDir || 'desc';
+      const sortedSales = [...sales].sort((a, b) => {
+        let cmp = 0;
+        if (sortBy === 'date_order') {
+          cmp = String(a.date_order || '').localeCompare(String(b.date_order || ''));
+        } else if (sortBy === 'amount_total') {
+          cmp = Number(a.amount_total || 0) - Number(b.amount_total || 0);
+        } else {
+          cmp = Number(a.id || 0) - Number(b.id || 0);
+        }
+        return sortDir === 'asc' ? cmp : -cmp;
+      });
+
+      const pageSize = 50;
+      const totalPages = Math.max(1, Math.ceil(sortedSales.length / pageSize));
+      const curPage = Math.min(Math.max(1, Number(state.salesPage || 1)), totalPages);
+      state.salesPage = curPage;
+      const startIdx = (curPage - 1) * pageSize;
+      const pageSales = sortedSales.slice(startIdx, startIdx + pageSize);
+      updatePager(pageSales.length, sortedSales.length, startIdx + 1);
+
+      const sortIndicator = (col) => (sortBy === col ? (sortDir === 'asc' ? ' ▲' : ' ▼') : '');
+      const totalSum = sortedSales.reduce((acc, s) => acc + Number(s.amount_total || 0), 0);
+      const pagerControlsHtml = totalPages > 1
+        ? `<div class="o_list_pagination" style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.65rem 0.25rem;flex-wrap:wrap;">
+            <span style="font-size:0.85rem;color:var(--o-text-muted);">Página ${curPage} de ${totalPages} (${sortedSales.length} registros)</span>
+            <div style="display:flex;gap:0.5rem;">
+              <button type="button" class="btn btn-sm btn-secondary" id="btnSalesPrevPage" ${curPage <= 1 ? 'disabled' : ''}>Anterior</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="btnSalesNextPage" ${curPage >= totalPages ? 'disabled' : ''}>Siguiente</button>
+            </div>
+          </div>`
+        : '';
+
       container.innerHTML =
         bannerHtml +
         `
@@ -175,16 +208,16 @@
             <thead>
               <tr>
                 <th>Número</th>
-                <th>Fecha Pedido</th>
+                <th data-sales-sort="date_order" style="cursor:pointer;" title="Ordenar por fecha">Fecha Pedido${sortIndicator('date_order')}</th>
                 <th>Cliente</th>
                 <th>Comercial</th>
-                <th class="text-end">Total</th>
+                <th class="text-end" data-sales-sort="amount_total" style="cursor:pointer;" title="Ordenar por total">Total${sortIndicator('amount_total')}</th>
                 <th>Facturación</th>
                 <th>Estado</th>
               </tr>
             </thead>
             <tbody>
-              ${sales
+              ${pageSales
                 .map(
                   (s) => `
                   <tr data-sale-id="${s.id}">
@@ -209,7 +242,27 @@
             </tfoot>
           </table>
         </div>
+        ${pagerControlsHtml}
       `;
+
+      container.querySelectorAll('[data-sales-sort]').forEach((th) => {
+        th.addEventListener('click', () => {
+          const col = th.getAttribute('data-sales-sort');
+          if (state.salesSortBy === col) {
+            state.salesSortDir = state.salesSortDir === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.salesSortBy = col;
+            state.salesSortDir = 'desc';
+          }
+          state.salesPage = 1;
+          renderModuleWorkspace();
+        });
+      });
+
+      const btnPrev = container.querySelector('#btnSalesPrevPage');
+      if (btnPrev) btnPrev.addEventListener('click', () => { state.salesPage = Math.max(1, curPage - 1); renderModuleWorkspace(); });
+      const btnNext = container.querySelector('#btnSalesNextPage');
+      if (btnNext) btnNext.addEventListener('click', () => { state.salesPage = Math.min(totalPages, curPage + 1); renderModuleWorkspace(); });
 
       container.querySelectorAll('tbody tr').forEach((row) => {
         row.addEventListener('click', () => {

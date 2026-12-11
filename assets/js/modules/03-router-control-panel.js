@@ -297,13 +297,14 @@
     }
   }
 
-  function updatePager(count, total) {
+  function updatePager(count, total, startIndex = 1) {
     const pager = document.getElementById('cpPager');
     if (!pager) return;
     if (state.viewType === 'form') {
       pager.textContent = '';
     } else {
-      pager.textContent = count > 0 ? `1-${count} / ${total}` : '0 / 0';
+      const end = Math.min(total, startIndex + count - 1);
+      pager.textContent = count > 0 ? `${startIndex}-${end} / ${total}` : '0 / 0';
     }
   }
 
@@ -778,3 +779,18 @@
     });
   }
 
+
+  function setupMobileBottomNav() {
+    const mobileNav = document.getElementById('mobileBottomNav');
+    if (!mobileNav || mobileNav.dataset.bound === '1') return;
+    mobileNav.dataset.bound = '1';
+    mobileNav.querySelectorAll('[data-mobile-nav]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!state.data) return;
+        const target = btn.getAttribute('data-mobile-nav');
+        mobileNav.querySelectorAll('[data-mobile-nav]').forEach((b) => b.classList.toggle('is-active', b === btn));
+        if (target === 'home') openHomeMenu();
+        else openApp(target);
+      });
+    });
+  }

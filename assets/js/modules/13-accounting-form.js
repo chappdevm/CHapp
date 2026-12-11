@@ -238,8 +238,7 @@
             </div>
 
             <div class="o_notebook_headers">
-              <button type="button" class="o_notebook_tab ${state.activeNotebookTab === 'lines' ? 'is-active' : ''}" data-tab="lines">Líneas de Factura</button>
-              <button type="button" class="o_notebook_tab ${state.activeNotebookTab === 'journal_items' ? 'is-active' : ''}" data-tab="journal_items">Apuntes Contables (Debe / Haber)</button>
+              <button type="button" class="o_notebook_tab is-active" data-tab="lines">Líneas de Factura</button>
             </div>
 
             ${
@@ -280,7 +279,7 @@
                   <thead>
                     <tr>
                       <th>Descripción / Concepto</th>
-                      <th>Cuenta PUC</th>
+                      <th>Categoría</th>
                       <th style="width: 90px;">Cant.</th>
                       <th style="width: 150px;">Precio Unit.</th>
                       <th style="width: 100px;">IVA %</th>

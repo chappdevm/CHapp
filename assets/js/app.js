@@ -59,6 +59,7 @@
     }
     document.getElementById('btnPendingActivities')?.addEventListener('click', () => { if (state.data) openApp('expenses', { submenu: 'to_approve' }); });
     document.getElementById('btnCommandPalette').addEventListener('click', () => { if (state.data) openCommandPalette(); });
+    if (typeof setupMobileBottomNav === 'function') setupMobileBottomNav();
 
     // Search inputs
     const homeInput = document.getElementById('homeSearchInput');
