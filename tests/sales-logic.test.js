@@ -307,3 +307,187 @@ describe('Ventas — validación de descuento y numeración con año dinámico',
     assert.match(invoice.name, /^INV\/2027\/\d{4}$/);
   });
 });
+
+const vm = require('vm');
+
+function loadFrontendVm(extraStateData = {}) {
+  const ctx = {
+    console,
+    Math,
+    Number,
+    String,
+    Array,
+    Object,
+    Date,
+    RegExp,
+    JSON,
+    Map,
+    Set,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite,
+    window: {},
+    document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {} },
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+  };
+  vm.createContext(ctx);
+  for (const mod of ['01-state-utils.js', '06-sales-views.js', '07-pdf-invoice.js', '08-pdf-sale.js', '08b-pdf-contract.js']) {
+    const code = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', mod), 'utf8');
+    vm.runInContext(code, ctx, { filename: mod });
+  }
+  ctx.__initData = {
+    settings: { company_name: 'CH Aluminios', company_vat: '900123456-7', company_city: 'Pereira', company_phone: '3001112233' },
+    contacts: [],
+    products: [],
+    sales: [],
+    accounting: { moves: [], payments: [], journals: [] },
+    ...extraStateData
+  };
+  vm.runInContext('state.data = __initData;', ctx);
+  return ctx;
+}
+
+describe('Ventas — contrato, letra de cambio, pagos en cuotas, compatibilidad y productos', () => {
+  let ctx;
+  beforeEach(async () => { ctx = await makeStore(); });
+  afterEach(() => { if (fs.existsSync(ctx.dbPath)) fs.unlinkSync(ctx.dbPath); });
+
+  it('letra de cambio: numberToWordsSpanish convierte 0, 1, 1.000, 1.500.000 y 1.000.001 correctamente', () => {
+    const fvm = loadFrontendVm();
+    assert.equal(fvm.numberToWordsSpanish(0), 'CERO PESOS M/CTE');
+    assert.equal(fvm.numberToWordsSpanish(1), 'UN PESO M/CTE');
+    assert.equal(fvm.numberToWordsSpanish(1000), 'MIL PESOS M/CTE');
+    assert.equal(fvm.numberToWordsSpanish(1500000), 'UN MILLÓN QUINIENTOS MIL PESOS M/CTE');
+    assert.equal(fvm.numberToWordsSpanish(1000001), 'UN MILLÓN UN PESOS M/CTE');
+  });
+
+  it('contrato: persiste todos los campos tras recargar disco, soporta campos vacíos, escapa XSS y maneja <=7 y >7 líneas', async () => {
+    const order = await ctx.store.saveSaleOrder({
+      partner_id: ctx.contact.id,
+      payment_term: '90 Días',
+      lines: [{ product_id: ctx.product.id, quantity: 1, price_unit: 1500000, tax_rate: 0 }]
+    });
+    await ctx.store.transitionSaleOrder(order.id, 'confirm');
+
+    const fullContract = {
+      residence_address: 'Calle 10 # 20-30',
+      neighborhood: 'Centro',
+      work_address: 'Av. 30 de Agosto',
+      cosigner_name: 'Carlos Codeudor',
+      cosigner_vat: '1088123456',
+      ref_comm_1_name: 'Ferretería A',
+      ref_comm_2_name: 'Vidrios B',
+      ref_fam_1_name: 'María Familiar',
+      ref_fam_2_name: 'Pedro Familiar',
+      collection_place: 'Domicilio cliente',
+      observations: 'Ojo <script>alert("xss")</script> & "comillas" \'simples\''
+    };
+    await ctx.store.saveSaleOrder({ id: order.id, contract_data: fullContract });
+
+    // Recargar desde disco
+    const reloaded = new ERPStore(ctx.dbPath, {});
+    const saved = reloaded.data.sales.find((s) => s.id === order.id);
+    assert.equal(saved.contract_data.residence_address, 'Calle 10 # 20-30');
+    assert.equal(saved.contract_data.cosigner_name, 'Carlos Codeudor');
+    assert.equal(saved.contract_data.observations, fullContract.observations);
+
+    const fvm = loadFrontendVm({ contacts: reloaded.data.contacts, sales: reloaded.data.sales });
+    const html = fvm.renderContractPdfSheetHtml(saved);
+    assert.ok(!html.includes('<script>alert'), 'XSS en observaciones debe quedar escapado');
+    assert.ok(html.includes('&lt;script&gt;alert'), 'Debe contener entidades HTML escapadas');
+    assert.ok(html.includes('ACEPTADA'), 'Debe incluir sello ACEPTADA en letra de cambio');
+    assert.ok(/C[EÉ]DULA O NIT/i.test(html), 'Debe incluir CEDULA O NIT');
+    assert.ok(html.includes('UN MILLÓN QUINIENTOS MIL PESOS M/CTE'), 'Debe incluir valor en letras correcto');
+
+    // Campos vacíos
+    const emptyOrder = await ctx.store.saveSaleOrder({
+      partner_id: ctx.contact.id,
+      payment_term: 'Contado',
+      lines: [{ product_id: ctx.product.id, quantity: 1, price_unit: 100000, tax_rate: 0 }]
+    });
+    const emptyHtml = fvm.renderContractPdfSheetHtml(emptyOrder);
+    assert.ok(emptyHtml.includes('ACEPTADA'), 'Contrato con campos vacíos debe generarse sin error');
+
+    const emptyRows = (emptyHtml.match(/class="o_item_desc"/g) || []).length;
+    assert.equal(emptyRows, 7, 'Contrato con 1 línea debe rellenar mínimo 7 filas');
+
+    // Pedido con 10 líneas (> 7)
+    const manyLinesOrder = await ctx.store.saveSaleOrder({
+      partner_id: ctx.contact.id,
+      payment_term: 'Contado',
+      lines: Array.from({ length: 10 }, (_, i) => ({ product_id: ctx.product.id, description: `Item ${i + 1}`, quantity: 1, price_unit: 50000, tax_rate: 0 }))
+    });
+    const manyHtml = fvm.renderContractPdfSheetHtml(manyLinesOrder);
+    const manyRows = (manyHtml.match(/class="o_item_desc"/g) || []).length;
+    assert.equal(manyRows, 10, 'Contrato con >7 líneas debe renderizar todas las 10 filas sin truncar');
+  });
+
+  it('plan de cuotas: refleja pagos (pending -> invoiced -> partial -> paid)', async () => {
+    const order = await ctx.store.saveSaleOrder({
+      partner_id: ctx.contact.id,
+      payment_term: '60 Días',
+      lines: [{ product_id: ctx.product.id, quantity: 1, price_unit: 600000, tax_rate: 0 }]
+    });
+    assert.equal(order.installment_plan[0].status, 'pending');
+    await ctx.store.transitionSaleOrder(order.id, 'confirm');
+
+    const { invoice: inv1 } = await ctx.store.transitionSaleOrder(order.id, 'create_invoice', { amount: 300000 });
+    ctx.store.recomputeSaleOrderInvoiceStatus(order);
+    assert.equal(order.installment_plan[0].status, 'invoiced');
+    assert.equal(order.installment_plan[1].status, 'pending');
+
+    await ctx.store.transitionAccountMove(inv1.id, 'register_payment', { journal_code: 'CSH1', amount: 100000, date: '2026-02-01' });
+    ctx.store.recomputeSaleOrderInvoiceStatus(order);
+    assert.equal(order.installment_plan[0].status, 'partial');
+
+    await ctx.store.transitionAccountMove(inv1.id, 'register_payment', { journal_code: 'CSH1', amount: 200000, date: '2026-02-15' });
+    ctx.store.recomputeSaleOrderInvoiceStatus(order);
+    assert.equal(order.installment_plan[0].status, 'paid');
+  });
+
+  it('pedidos antiguos (sin contract_data ni installment_plan) se abren y normalizan sin error', () => {
+    const legacySale = {
+      id: 999,
+      name: 'S00999',
+      partner_id: ctx.contact.id,
+      partner_name: ctx.contact.name,
+      date_order: '2025-11-10',
+      payment_term: '30 Días',
+      state: 'sale',
+      invoice_status: 'to invoice',
+      lines: [{ id: 1, product_id: ctx.product.id, product_name: 'Ventana', quantity: 1, price_unit: 300000, discount: 0, tax_rate: 0, subtotal: 300000, tax_amount: 0, total: 300000 }],
+      amount_untaxed: 300000,
+      amount_tax: 0,
+      amount_total: 300000,
+      invoice_ids: []
+    };
+    ctx.store.data.sales.push(legacySale);
+    ctx.store.normalizeSaleContractInstallments(legacySale);
+    ctx.store.recomputeSaleOrderInvoiceStatus(legacySale);
+    assert.equal(legacySale.installment_plan.length, 1);
+    const fvm = loadFrontendVm({ contacts: ctx.store.data.contacts, sales: ctx.store.data.sales });
+    assert.ok(fvm.renderContractPdfSheetHtml(legacySale).includes('S00999'));
+  });
+
+  it('productos: crear, editar, precio decimal, servicio/producto, uom y bloqueo al eliminar si tiene ventas', async () => {
+    const p1 = await ctx.store.saveProduct({ name: 'Puerta Vidrio', list_price: 450000.75, type: 'product', uom: 'Metro Cuadrado', can_be_sold: true });
+    assert.equal(p1.list_price, 450000.75);
+    assert.equal(p1.uom, 'Metro Cuadrado');
+    const p1Ed = await ctx.store.saveProduct({ id: p1.id, name: 'Puerta Vidrio Templado', list_price: 499999.5, type: 'service', uom: 'Metro Cuadrado', can_be_sold: true });
+    assert.equal(p1Ed.name, 'Puerta Vidrio Templado');
+    assert.equal(p1Ed.type, 'service');
+
+    const pFree = await ctx.store.saveProduct({ name: 'Producto Borrable', list_price: 1000, can_be_sold: true });
+    await ctx.store.deleteProduct(pFree.id);
+    assert.ok(!ctx.store.data.products.some((p) => p.id === pFree.id));
+
+    await ctx.store.saveSaleOrder({ partner_id: ctx.contact.id, payment_term: 'Contado', lines: [{ product_id: p1.id, quantity: 1, price_unit: 499999.5, tax_rate: 0 }] });
+    await assert.rejects(() => ctx.store.deleteProduct(p1.id), /no se puede eliminar/i);
+  });
+
+  it('Kanban de ventas no permite arrastrar entre columnas (no salta estados)', () => {
+    const salesViewsSrc = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'modules', '06-sales-views.js'), 'utf8');
+    assert.ok(!/draggable\s*=\s*["']true["']/.test(salesViewsSrc), 'Kanban no debe habilitar drag-and-drop para evitar saltar estados');
+  });
+});
