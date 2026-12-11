@@ -277,3 +277,33 @@ describe('Ventas — aritmética de líneas, IVA (0 % y 19 %) y casos límite', 
     assert.equal(bigOrder.amount_total, 250000);
   });
 });
+
+describe('Ventas — validación de descuento y numeración con año dinámico', () => {
+  let ctx;
+  beforeEach(async () => { ctx = await makeStore(); });
+  afterEach(() => { if (fs.existsSync(ctx.dbPath)) fs.unlinkSync(ctx.dbPath); });
+
+  it('rechaza descuentos mayores a 100 % o negativos con mensaje claro', async () => {
+    for (const badDisc of [-1, 100.1, 150]) {
+      await assert.rejects(
+        () => ctx.store.saveSaleOrder({
+          partner_id: ctx.contact.id,
+          payment_term: 'Contado',
+          lines: [{ product_id: ctx.product.id, quantity: 1, price_unit: 100000, discount: badDisc, tax_rate: 0 }]
+        }),
+        /entre 0% y 100%/i
+      );
+    }
+  });
+
+  it('usa el año de la fecha de factura (no un año fijo) en la numeración consecutiva', async () => {
+    const q = await ctx.store.saveSaleOrder({
+      partner_id: ctx.contact.id,
+      payment_term: 'Contado',
+      lines: [{ product_id: ctx.product.id, quantity: 1, price_unit: 100000, tax_rate: 0 }]
+    });
+    await ctx.store.transitionSaleOrder(q.id, 'confirm');
+    const { invoice } = await ctx.store.transitionSaleOrder(q.id, 'deliver', { invoice_date: '2027-03-15' });
+    assert.match(invoice.name, /^INV\/2027\/\d{4}$/);
+  });
+});

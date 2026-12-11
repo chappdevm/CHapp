@@ -12,6 +12,11 @@ function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function yearOf(dateStr) {
+  const m = String(dateStr || '').trim().match(/^(\d{4})/);
+  return m ? m[1] : String(new Date().getUTCFullYear());
+}
+
 function addDays(dateStr, days) {
   const d = new Date((dateStr || todayStr()) + 'T12:00:00Z');
   d.setUTCDate(d.getUTCDate() + days);
@@ -2292,7 +2297,7 @@ class ERPStore {
     }
 
     const id = this.nextSeq('expense');
-    const reference = `EXP/2026/${this.padSeq(id, 4)}`;
+    const reference = `EXP/${yearOf(payload.date || todayStr())}/${this.padSeq(id, 4)}`;
     const newExpense = {
       id,
       reference,
@@ -2538,7 +2543,7 @@ class ERPStore {
       }
       const seq = this.nextSeq('move_misc');
       const moveId = this.data.accounting.moves.reduce((m, x) => Math.max(m, Number(x.id)), 0) + 1;
-      const moveName = `MISC/2026/${this.padSeq(seq, 4)}`;
+      const moveName = `MISC/${yearOf(exp.date)}/${this.padSeq(seq, 4)}`;
       const creditAccount = exp.payment_mode === 'company_account'
         ? { code: '111005', name: 'Bancos Nacionales - Moneda Funcional' }
         : { code: '233595', name: 'Costos y Gastos por Pagar / Reembolsos' };
@@ -2659,7 +2664,7 @@ class ERPStore {
       } else {
         const paySeq = this.nextSeq('payment');
         const payId = this.data.accounting.payments.reduce((m, p) => Math.max(m, Number(p.id)), 0) + 1;
-        const payName = `PAY/2026/${this.padSeq(paySeq, 4)}`;
+        const payName = `PAY/${yearOf(todayStr())}/${this.padSeq(paySeq, 4)}`;
         const jCode = extra.journal_code || exp.journal_code || 'BNK1';
         const jObj = (this.data.accounting.journals || []).find((j) => j.code === jCode);
         const payment = {
@@ -2737,7 +2742,11 @@ class ERPStore {
       const qty = Number(line.quantity ?? 1);
       const basePrice = product ? Number(product.list_price || 0) : 0;
       const price = Number(line.price_unit ?? (measure * basePrice || basePrice));
-      const discount = Math.min(100, Math.max(0, Number(line.discount ?? 0)));
+      const rawDiscount = Number(line.discount ?? 0);
+      if (!Number.isFinite(rawDiscount) || rawDiscount < 0 || rawDiscount > 100) {
+        throw new Error(`El descuento en la línea ${idx + 1} debe estar entre 0% y 100%.`);
+      }
+      const discount = rawDiscount;
       const taxRate = Number(line.tax_rate ?? (product ? product.tax_rate : 0));
 
       if (!Number.isFinite(qty) || qty < 1 || !Number.isInteger(qty)) {
@@ -3051,11 +3060,11 @@ class ERPStore {
 
     const invSeq = this.nextSeq('move_inv');
     const moveId = this.data.accounting.moves.reduce((m, x) => Math.max(m, Number(x.id)), 0) + 1;
-    const invName = `INV/2026/${this.padSeq(invSeq, 4)}`;
     const planItems = this.buildSaleInstallmentPlan(order);
     const matchedPlanItem = planItems.find((p) => Number(p.installment_number) === Number(installmentNum));
     const lastPlanItem = planItems.length > 0 ? planItems[planItems.length - 1] : null;
     const invDate = (params && params.invoice_date) ? String(params.invoice_date).trim() : todayStr();
+    const invName = `INV/${yearOf(invDate)}/${this.padSeq(invSeq, 4)}`;
     const dueDate = (params && params.due_date)
       ? String(params.due_date).trim()
       : (isAbono && matchedPlanItem && matchedPlanItem.due_date
@@ -3575,7 +3584,7 @@ class ERPStore {
 
     const nextSeq = this.nextSeq('move_inv');
     const nextId = this.data.accounting.moves.reduce((m, x) => Math.max(m, Number(x.id)), 0) + 1;
-    const nextInvName = `INV/2026/${this.padSeq(nextSeq, 4)}`;
+    const nextInvName = `INV/${yearOf(paymentDate || todayStr())}/${this.padSeq(nextSeq, 4)}`;
     const nextDate = paymentDate || todayStr();
     const nextDueDate = addDays(nextDate, 30);
 
@@ -3706,12 +3715,13 @@ class ERPStore {
     if (action === 'post') {
       if (move.state === 'posted') return move;
       if (move.name === 'Borrador' || !move.name) {
+        const moveYear = yearOf(move.invoice_date || todayStr());
         if (move.move_type === 'out_invoice') {
-          move.name = `INV/2026/${this.padSeq(this.nextSeq('move_inv'), 4)}`;
+          move.name = `INV/${moveYear}/${this.padSeq(this.nextSeq('move_inv'), 4)}`;
         } else if (move.move_type === 'in_invoice') {
-          move.name = `BILL/2026/${this.padSeq(this.nextSeq('move_bill'), 4)}`;
+          move.name = `BILL/${moveYear}/${this.padSeq(this.nextSeq('move_bill'), 4)}`;
         } else {
-          move.name = `MISC/2026/${this.padSeq(this.nextSeq('move_misc'), 4)}`;
+          move.name = `MISC/${moveYear}/${this.padSeq(this.nextSeq('move_misc'), 4)}`;
         }
       }
       move.state = 'posted';
@@ -3735,7 +3745,7 @@ class ERPStore {
 
       const paySeq = this.nextSeq('payment');
       const payId = this.data.accounting.payments.reduce((m, p) => Math.max(m, Number(p.id)), 0) + 1;
-      const payName = `PAY/2026/${this.padSeq(paySeq, 4)}`;
+      const payName = `PAY/${yearOf(extra.date || todayStr())}/${this.padSeq(paySeq, 4)}`;
       const journalCode = extra.journal_code || 'BNK1';
       const jObj = (this.data.accounting.journals || []).find((j) => j.code === journalCode);
       const journalName = jObj ? jObj.name : (journalCode === 'CSH1' ? 'Caja General Efectivo' : (journalCode === 'NEQ' ? 'Nequi' : (journalCode === 'DVP' ? 'Daviplata' : 'Banco Bancolombia Cta Cte')));
