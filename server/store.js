@@ -1232,7 +1232,7 @@ class ERPStore {
       const stock = stockMap.get(pid);
       if (stock) {
         p.qty_available = Math.max(0, round2(stock.qty));
-        p.stock_value = round2(stock.totalVal);
+        p.stock_value = p.qty_available > 0 ? Math.max(0, round2(stock.totalVal)) : 0;
         if (p.qty_available > 0 && p.stock_value > 0) {
           p.standard_price = round2(p.stock_value / p.qty_available);
         } else if (stock.lastPriceUnit > 0) {

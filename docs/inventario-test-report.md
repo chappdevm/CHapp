@@ -9,7 +9,7 @@ Fecha: 14/12/2026 · Rama: `main` · Suite ejecutada: `npm test` (`tests/invento
 | **Pasa (automatizado)** | **6 / 6** | Todos los casos 8-1 a 8-6 automatizados en `tests/inventory-logic.test.js` (aritmética independiente en `BigInt` centavos + VM frontend `15-inventory.js`) |
 | **Falla crítica / alta** | **0** | Ningún fallo de integridad en operación normal (solo entradas por gastos, según tu definición) |
 | **Hallazgo Categoría A (corregido)** | **1** | Etiquetas móviles `--label-*` desfasadas por 1 columna en la tabla de **Movimientos de Entrada** (`assets/js/modules/15-inventory.js:329`), corregido |
-| **Hallazgo Categoría C (reportado, no tocado)** | **1** | En `server/store.js:1235` (`recomputeInventoryStock`), si existiera un movimiento legado con cantidad/valor negativo, `qty_available` se acota a `0` (`Math.max(0, ...)`), pero `stock_value` no se acota a `>= 0` (podría quedar negativo con stock 0). En flujo normal no ocurre porque `saveExpense` exige cantidad > 0 y no hay salidas |
+| **Hallazgo Categoría C (resuelto con OK)** | **0** | Resuelto en `server/store.js:1235`: `p.stock_value = p.qty_available > 0 ? Math.max(0, round2(stock.totalVal)) : 0`, verificado en `tests/inventory-logic.test.js` ("8-5") |
 
 ---
 

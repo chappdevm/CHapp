@@ -252,6 +252,7 @@ describe('Inventario (Sección 8) — entradas por gastos, idempotencia, valorac
     });
     ctx.store.recomputeInventoryStock();
     assert.equal(felpa.qty_available, 0, 'Stock nunca debe mostrarse negativo');
+    assert.equal(felpa.stock_value, 0, 'Valoración nunca debe ser negativa cuando el stock es 0');
   });
 
   it('8-6: filtros (Con Stock, Agotados, Perfilería, Herrajes), buscador en vivo y estado vacío', async () => {
