@@ -326,7 +326,7 @@
       </div>
 
       <div tabindex="0" role="region" aria-labelledby="moves-table-caption" class="table-wrapper">
-        <table class="o_list_table" style="--label-2: 'Origen'; --label-3: 'Producto'; --label-4: 'Cantidad'; --label-5: 'Costo'; --label-6: 'Total'; --label-7: 'Proveedor';">
+        <table class="o_list_table" style="--label-2: 'Comprobante'; --label-3: 'Producto'; --label-4: 'SKU'; --label-5: 'Cantidad'; --label-6: 'Valor Unitario'; --label-7: 'Valoración Total'; --label-8: 'Proveedor'; --label-9: 'Responsable'; --label-10: 'Estado';">
           <caption id="moves-table-caption" style="display: none;">Kardex de movimientos de entrada</caption>
           <thead>
             <tr>
