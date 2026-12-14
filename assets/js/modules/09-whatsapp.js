@@ -21,6 +21,10 @@
       clearInterval(waPollInterval);
       waPollInterval = null;
     }
+    if (typeof window !== 'undefined' && window.__waEscHandler) {
+      document.removeEventListener('keydown', window.__waEscHandler);
+      window.__waEscHandler = null;
+    }
     const m = document.getElementById('modalWhatsAppBackdrop');
     if (m) m.remove();
   }
@@ -37,6 +41,9 @@
     const backdrop = document.createElement('div');
     backdrop.id = 'modalWhatsAppBackdrop';
     backdrop.className = 'o_modal_backdrop';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-label', 'Vincular WhatsApp de la Compañía');
     backdrop.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: flex; align-items: center; justify-content: center; z-index: 10000; padding: 1rem;';
 
     backdrop.innerHTML = `
@@ -46,7 +53,7 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="#25D366"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2z"></path></svg>
             <h3 style="margin: 0; font-size: 1.1rem; font-weight: 600;">Vincular WhatsApp de la Compañía</h3>
           </div>
-          <button type="button" class="o_dialog_close" id="btnCloseWhatsAppModal" aria-label="Cerrar" style="background: none; border: none; color: var(--o-text-muted); cursor: pointer; display: flex; align-items: center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+          <button type="button" class="o_dialog_close" id="btnCloseWhatsAppModal" aria-label="Cerrar" style="background: none; border: none; color: var(--o-text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
         </div>
         <div style="padding: 1.5rem; text-align: center;">
           <p style="font-size: 0.88rem; color: var(--o-text-muted, #94a3b8); margin-bottom: 1.25rem; line-height: 1.4;">
@@ -91,6 +98,12 @@
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) closeWhatsAppModal();
     });
+    if (typeof window !== 'undefined') {
+      window.__waEscHandler = (e) => {
+        if (e.key === 'Escape') closeWhatsAppModal();
+      };
+      document.addEventListener('keydown', window.__waEscHandler);
+    }
 
     const updateQrFromStatus = (statusData) => {
       const container = document.getElementById('waQrContainer');

@@ -157,6 +157,12 @@ button, input, select, textarea {
   color: inherit;
 }
 
+/* Keyboard accessibility: visible high-contrast focus ring on Tab navigation */
+:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--o-action);
+  outline-offset: 2px;
+}
+
 /* Mobile & Tablet Natural Full-Page Scrolling:
    Prevents navbar + control panel from staying stuck at the top and eating half the screen.
    Uses ID selectors so later modules (02-home-menu.css, 06-kanban-tables.css) never override it. */

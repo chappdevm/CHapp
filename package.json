@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node index.js",
-    "test": "node --test tests/erp.test.js tests/supabase.test.js tests/pwa.test.js tests/sales-logic.test.js tests/inventory-logic.test.js"
+    "test": "node --test tests/erp.test.js tests/supabase.test.js tests/pwa.test.js tests/sales-logic.test.js tests/inventory-logic.test.js tests/responsive-a11y.test.js"
   },
   "engines": {
     "node": "24.x"

@@ -645,7 +645,7 @@
   align-items: center;
   gap: 0.45rem;
   padding: 0.45rem 0.65rem;
-  min-height: 40px;
+  min-height: 44px;
   border: 1px solid var(--o-border-color, #0d4370);
   border-radius: 6px;
   background: var(--o-gray-100, #051a2c);
