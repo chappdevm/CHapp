@@ -705,7 +705,7 @@ describe('CHapp ERP — End-to-End API & Workflow Suite', () => {
 
     // 5. Responsive Data Tables: Container query + card layout
     assert.ok(cssText.includes('@container (width < 600px)'), 'CSS must include @container (width < 600px) for tables');
-    assert.ok(cssText.includes('.table-wrapper {\n    max-block-size: min(560px, 72vh);\n  }'), 'Table wrapper must adapt to viewport on mobile');
+    assert.ok(cssText.includes('.table-wrapper {\n    max-block-size: none;\n    overflow-y: visible;'), 'Table wrapper must use single page scroll without inner vertical scroll on mobile');
 
     // 6. Responsive Forms, Totals box, and Smart Buttons on mobile (<600px)
     assert.ok(cssText.includes('.o_form_statusbar {\n    padding: 0.6rem 0.75rem;\n    flex-direction: column;\n    align-items: stretch;'), 'Form statusbar must stack on mobile');

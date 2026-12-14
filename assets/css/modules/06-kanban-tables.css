@@ -396,6 +396,14 @@
   margin-bottom: 0.75rem;
 }
 
+@media (max-width: 768px) {
+  .table-wrapper {
+    max-block-size: none;
+    overflow-y: visible;
+    overflow-x: auto;
+  }
+}
+
 @media (max-width: 600px) {
   .o_expense_items_header {
     flex-direction: column;
@@ -409,7 +417,9 @@
   }
 
   .table-wrapper {
-    max-block-size: min(560px, 72vh);
+    max-block-size: none;
+    overflow-y: visible;
+    overflow-x: auto;
   }
 
   .o_form_sheet .table-wrapper {

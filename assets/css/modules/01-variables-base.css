@@ -161,11 +161,17 @@ button, input, select, textarea {
    Prevents navbar + control panel from staying stuck at the top and eating half the screen.
    Uses ID selectors so later modules (02-home-menu.css, 06-kanban-tables.css) never override it. */
 @media (max-width: 768px) {
-  html,
-  body {
+  html {
     height: auto !important;
     min-height: 100dvh;
     overflow-y: auto !important;
+    overflow-x: clip;
+  }
+
+  body {
+    height: auto !important;
+    min-height: 100dvh;
+    overflow-y: visible !important;
     overflow-x: clip;
   }
 
