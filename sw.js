@@ -2,7 +2,7 @@
 /* CH Aluminios ERP — Service Worker.
    Solo cachea archivos estáticos (stale-while-revalidate). NUNCA intercepta /api/*:
    las operaciones de dinero, inventario y facturación siempre van al servidor. */
-const CACHE_NAME = 'chapp-static-v1';
+const CACHE_NAME = 'chapp-static-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/assets/icons/pwa-192.png', '/assets/icons/logo.png'];
 
 self.addEventListener('install', (event) => {

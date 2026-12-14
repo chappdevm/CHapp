@@ -314,14 +314,20 @@
   }
 }
 
-/* Compact mobile Control Panel + Floating "+ Nuevo" FAB (all modules) */
-@media (max-width: 600px) {
+/* Compact sticky Search Bar + Floating "+ Nuevo" FAB on mobile (all modules).
+   Navbar and KPI banners scroll away; only the compact search bar stays sticky at top. */
+@media (max-width: 768px) {
   .o_control_panel.o_cp_is_list {
+    position: sticky;
+    top: 0;
+    z-index: 40;
     padding: 0.4rem 0.65rem;
     gap: 0.35rem;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
+    background-color: var(--o-webclient-bg);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
   }
 
   .o_control_panel.o_cp_is_list .o_cp_breadcrumbs:not(:has(#crumbTraceReturn)) {
