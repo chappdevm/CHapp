@@ -48,6 +48,12 @@
     const app = APPS.find((a) => a.id === state.currentApp);
     const sub = (app.submenus && app.submenus.length > 0) ? (app.submenus.find((s) => s.id === state.submenu) || app.submenus[0]) : null;
 
+    const controlPanel = document.getElementById('controlPanel');
+    if (controlPanel) {
+      controlPanel.classList.toggle('o_cp_is_form', state.viewType === 'form');
+      controlPanel.classList.toggle('o_cp_is_list', state.viewType !== 'form');
+    }
+
     const actionBtns = document.getElementById('cpActionButtons');
     const breadcrumbs = document.getElementById('cpBreadcrumbs');
     const facets = document.getElementById('cpSearchFacets');

@@ -296,7 +296,7 @@
 
 @media (max-width: 420px) {
   .o_control_panel {
-    padding: 0.5rem 0.6rem;
+    padding: 0.45rem 0.6rem;
   }
 
   .o_cp_left {
@@ -311,6 +311,79 @@
   #cpActionButtons .btn {
     flex: 1 1 auto;
     text-align: center;
+  }
+}
+
+/* Compact mobile Control Panel + Floating "+ Nuevo" FAB (all modules) */
+@media (max-width: 600px) {
+  .o_control_panel.o_cp_is_list {
+    padding: 0.4rem 0.65rem;
+    gap: 0.35rem;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .o_control_panel.o_cp_is_list .o_cp_breadcrumbs:not(:has(#crumbTraceReturn)) {
+    display: none;
+  }
+
+  .o_control_panel.o_cp_is_list .o_cp_left:not(:has(#crumbTraceReturn)):not(:has(#cpActionButtons > :not(#btnCpNewRecord))) {
+    width: 0;
+    height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .o_control_panel.o_cp_is_list .o_cp_center {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    margin: 0;
+  }
+
+  .o_control_panel.o_cp_is_list .o_cp_right {
+    width: auto;
+    flex: 0 0 auto;
+    gap: 0.35rem;
+  }
+
+  .o_control_panel.o_cp_is_list #btnCpNewRecord {
+    position: fixed;
+    right: 16px;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    z-index: 940;
+    min-width: 52px;
+    height: 52px;
+    padding: 0 18px;
+    border-radius: 999px;
+    box-shadow: 0 6px 20px rgba(7, 64, 115, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 700;
+    font-size: 0.92rem;
+    width: auto;
+    flex: none;
+  }
+
+  .o_control_panel.o_cp_is_list #btnCpNewRecord::before {
+    content: "+";
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+}
+
+body.is-login-active #btnCpNewRecord {
+  display: none !important;
+}
+
+@media print {
+  #btnCpNewRecord {
+    display: none !important;
   }
 }
 
