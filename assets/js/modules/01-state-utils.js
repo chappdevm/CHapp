@@ -15,7 +15,7 @@ function installmentBaseAmount(total, count) {
     {
       id: 'contacts',
       name: 'Contactos',
-      icon: '/assets/icons/contacts.png?v=2.39',
+      icon: '/assets/icons/contacts.png?v=2.56',
       xmlid: 'contacts.menu_contacts',
       defaultSubmenu: 'all',
       defaultView: 'list',
@@ -29,7 +29,7 @@ function installmentBaseAmount(total, count) {
     {
       id: 'expenses',
       name: 'Gastos',
-      icon: '/assets/icons/expenses.png?v=2.39',
+      icon: '/assets/icons/expenses.png?v=2.56',
       xmlid: 'hr_expense.menu_hr_expense_root',
       defaultSubmenu: 'all',
       defaultView: 'list',
@@ -38,7 +38,7 @@ function installmentBaseAmount(total, count) {
     {
       id: 'sales',
       name: 'Ventas',
-      icon: '/assets/icons/sales.png?v=2.39',
+      icon: '/assets/icons/sales.png?v=2.56',
       xmlid: 'sale.sale_menu_root',
       defaultSubmenu: 'all',
       defaultView: 'list',
@@ -52,7 +52,7 @@ function installmentBaseAmount(total, count) {
     {
       id: 'accounting',
       name: 'Contabilidad',
-      icon: '/assets/icons/accounting.png?v=2.39',
+      icon: '/assets/icons/accounting.png?v=2.56',
       xmlid: 'account.menu_finance',
       defaultSubmenu: 'dashboard',
       defaultView: 'list',
@@ -66,7 +66,7 @@ function installmentBaseAmount(total, count) {
     {
       id: 'inventory',
       name: 'Inventario',
-      icon: '/assets/icons/inventory.png?v=2.39',
+      icon: '/assets/icons/inventory.png?v=2.56',
       xmlid: 'stock.menu_stock_root',
       defaultSubmenu: 'stock',
       defaultView: 'list',
@@ -78,7 +78,7 @@ function installmentBaseAmount(total, count) {
     {
       id: 'settings',
       name: 'Ajustes',
-      icon: '/assets/icons/settings.png?v=2.39',
+      icon: '/assets/icons/settings.png?v=2.56',
       xmlid: 'base.menu_administration',
       defaultSubmenu: 'general',
       defaultView: 'form',
